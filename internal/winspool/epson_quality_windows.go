@@ -142,6 +142,11 @@ func epsonL3210QualityForResolution(resolution core.PrintResolution) (int, bool)
 func epsonL3210QualityForRequest(buf []byte, options core.PrintOptions) (int, bool) {
 	current, recognized := epsonL3210QualityFromMode(buf)
 	if !recognized {
+		if options.Quality == 0 && options.Resolution != (core.PrintResolution{}) {
+			// A Vivid or newer driver mode may be unknown while its current
+			// default resolution remains verifiable through a printer DC.
+			return 0, true
+		}
 		return 0, false
 	}
 	if options.Resolution == (core.PrintResolution{}) {

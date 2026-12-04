@@ -124,6 +124,30 @@ func TestEpsonL3210ResolutionMapsToQualityWithoutChangingDefault(t *testing.T) {
 	}
 }
 
+func TestEpsonL3210UnknownVividModeAllowsOnlyResolutionFallback(t *testing.T) {
+	buf := makeEpsonL3210StandardMode()
+	mode := devModeOf(buf)
+	mode.printQuality = 720
+	mode.yResolution = 720
+	buf[epsonL3210QualityOffset] = 12
+	buf[epsonL3210QualityStepOffset] = 9
+	buf[epsonL3210DitherOffset] = 4
+	buf[epsonL3210ModeStateOffset] = 0
+	binary.LittleEndian.PutUint16(buf[epsonL3210ModeDataOffset:], 0x0180)
+	buf[epsonL3210ModeTailOffset] = 2
+	if _, ok := epsonL3210QualityFromMode(buf); ok {
+		t.Fatal("Standard-Vivid must not be mistaken for Standard")
+	}
+	if quality, ok := epsonL3210QualityForRequest(buf, core.PrintOptions{
+		Resolution: core.PrintResolution{X: 720, Y: 720},
+	}); !ok || quality != 0 {
+		t.Fatalf("unknown-mode default resolution fallback = %d, %v", quality, ok)
+	}
+	if _, ok := epsonL3210QualityForRequest(buf, core.PrintOptions{Quality: 5}); ok {
+		t.Fatal("unknown Vivid mode must not accept a guessed quality mapping")
+	}
+}
+
 func makeEpsonL3210StandardMode() []byte {
 	buf := make([]byte, epsonL3210ModeSize+epsonL3210DriverExtra)
 	mode := devModeOf(buf)
