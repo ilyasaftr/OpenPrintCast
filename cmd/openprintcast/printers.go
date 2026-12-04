@@ -42,12 +42,103 @@ func (a *bridgeApp) visiblePrinter(p core.PrinterInfo) bool {
 // built-in virtual ones off. It takes the Backend interface (not the
 // system spooler) so seeding stays unit-testable off Windows.
 func seedPrinters(backend winspool.Backend, host string) []core.PrinterInfo {
-	descriptors := backend.ListPrinters()
+	return seedPrintersWithSaved(backend, host, nil)
+}
+
+// seedPrintersWithSaved collapses duplicate physical queues before the
+// descriptors lose their port identity. Saved selections guide which queue
+// represents a shared or customized duplicate.
+func seedPrintersWithSaved(backend winspool.Backend, host string, saved []core.PrinterEntry) []core.PrinterInfo {
+	descriptors := deduplicatePrinterDescriptors(backend.ListPrinters(), host, saved)
+	return seedPrinterDescriptors(backend, descriptors, host)
+}
+
+func seedPrinterDescriptors(backend winspool.Backend, descriptors []winspool.PrinterDescriptor, host string) []core.PrinterInfo {
 	printers := make([]core.PrinterInfo, 0, len(descriptors))
 	for _, descriptor := range descriptors {
 		printers = append(printers, seedPrinter(backend, descriptor, host))
 	}
 	return printers
+}
+
+type printerPortKey struct {
+	port   string
+	driver string
+	remote bool
+}
+
+// deduplicatePrinterDescriptors groups physical queues that use the same
+// non-empty spooler port and driver. Virtual queues and unknown drivers stay
+// separate because a shared port name alone is not enough to prove they are
+// aliases of one device.
+func deduplicatePrinterDescriptors(descriptors []winspool.PrinterDescriptor, host string, saved []core.PrinterEntry) []winspool.PrinterDescriptor {
+	savedByName := make(map[string]core.PrinterEntry, len(saved))
+	for _, entry := range saved {
+		savedByName[windowsNameKey(entry.WindowsName)] = entry
+	}
+
+	out := make([]winspool.PrinterDescriptor, 0, len(descriptors))
+	groups := make(map[printerPortKey]int, len(descriptors))
+	for _, descriptor := range descriptors {
+		key, eligible := physicalPrinterPortKey(descriptor)
+		if !eligible {
+			out = append(out, descriptor)
+			continue
+		}
+		index, exists := groups[key]
+		if !exists {
+			groups[key] = len(out)
+			out = append(out, descriptor)
+			continue
+		}
+
+		wasDefault := out[index].IsDefault || descriptor.IsDefault
+		wasRemote := out[index].IsRemote || descriptor.IsRemote
+		if preferPrinterQueue(descriptor, out[index], savedByName, host) {
+			out[index] = descriptor
+		}
+		out[index].IsDefault = wasDefault
+		out[index].IsRemote = wasRemote
+	}
+	return out
+}
+
+func physicalPrinterPortKey(descriptor winspool.PrinterDescriptor) (printerPortKey, bool) {
+	port := strings.ToLower(strings.TrimSpace(descriptor.PortName))
+	driver := strings.ToLower(strings.TrimSpace(descriptor.DriverName))
+	if descriptor.IsVirtual || port == "" || driver == "" {
+		return printerPortKey{}, false
+	}
+	return printerPortKey{port: port, driver: driver, remote: descriptor.IsRemote}, true
+}
+
+func preferPrinterQueue(candidate, current winspool.PrinterDescriptor, saved map[string]core.PrinterEntry, host string) bool {
+	candidateEnabled, candidateCustomized := savedQueuePreference(candidate, saved, host)
+	currentEnabled, currentCustomized := savedQueuePreference(current, saved, host)
+	if candidateEnabled != currentEnabled {
+		return candidateEnabled
+	}
+	if candidateCustomized != currentCustomized {
+		return candidateCustomized
+	}
+	if len(candidate.Name) != len(current.Name) {
+		return len(candidate.Name) < len(current.Name)
+	}
+	if candidate.IsDefault != current.IsDefault {
+		return candidate.IsDefault
+	}
+	return strings.ToLower(candidate.Name) < strings.ToLower(current.Name)
+}
+
+func savedQueuePreference(descriptor winspool.PrinterDescriptor, saved map[string]core.PrinterEntry, host string) (enabled, customized bool) {
+	entry, ok := saved[windowsNameKey(descriptor.Name)]
+	if !ok {
+		return false, false
+	}
+	defaultName := fmt.Sprintf("%s (%s)", descriptor.Name, host)
+	customized = entry.AirPrintName != "" && entry.AirPrintName != defaultName ||
+		entry.Location != "" || entry.VirtualOverride != nil
+	return entry.Enabled, customized
 }
 
 // seedPrinter builds the bridge record for one spooler printer.
@@ -97,7 +188,7 @@ func duplexSupport(backend winspool.Backend, name string) (duplex, known bool) {
 // discoverPrinters enumerates the spooler, overlays the saved choices and
 // orders the result by the effective virtual state.
 func discoverPrinters(backend winspool.Backend, host string, saved []core.PrinterEntry) []core.PrinterInfo {
-	printers := applySavedPrinters(seedPrinters(backend, host), saved)
+	printers := applySavedPrinters(seedPrintersWithSaved(backend, host, saved), saved)
 	orderPrinters(printers)
 	return printers
 }

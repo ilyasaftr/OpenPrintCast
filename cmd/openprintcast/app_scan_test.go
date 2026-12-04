@@ -239,6 +239,30 @@ func TestSpoolerScannerNeedsABackend(t *testing.T) {
 	}
 }
 
+func TestSpoolerScannerDeduplicatesUsingSavedQueueSelection(t *testing.T) {
+	const base, copyName = "EPSON L3210 Series", "EPSON L3210 Series (Copy 1)"
+	backend := evidenceBackend{evidence: []winspool.PrinterEvidence{
+		{Name: base, DriverName: "EPSON L3210 Series", PortName: "USB005"},
+		{Name: copyName, DriverName: "EPSON L3210 Series", PortName: "USB005"},
+	}}
+	scanner := spoolerScanner{
+		backend: backend,
+		host:    "PC",
+		saved: []core.PrinterEntry{
+			{WindowsName: base, AirPrintName: base + " (PC)", Enabled: false},
+			{WindowsName: copyName, AirPrintName: "Front Desk", Enabled: true},
+		},
+	}
+
+	printers, err := scanner.Scan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(printers) != 1 || printers[0].WindowsName != copyName {
+		t.Fatalf("scan did not keep the selected queue: %+v", printers)
+	}
+}
+
 func TestRescanPrintersAppliesOnTheCallingThread(t *testing.T) {
 	app, _, _ := scanTestApp(t, listed(epson, pdf, "Brother HL")...)
 	if got := app.rescanPrinters(); got.added != 1 || len(app.printers) != 3 {

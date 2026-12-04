@@ -15,8 +15,9 @@ import (
 var errNoSpooler = errors.New("no spooler backend")
 
 // printerScanner reads the printers Windows lists right now, as freshly
-// seeded records (saved names and choices are applied later, on the UI
-// thread). It may be slow, so it runs off the UI thread.
+// seeded records. Saved choices are applied later on the UI thread; the
+// saved selection only helps choose a representative for duplicate queues.
+// It may be slow, so it runs off the UI thread.
 type printerScanner interface {
 	Scan() ([]core.PrinterInfo, error)
 }
@@ -25,6 +26,7 @@ type printerScanner interface {
 type spoolerScanner struct {
 	backend winspool.Backend
 	host    string
+	saved   []core.PrinterEntry
 }
 
 // Scan enumerates the spooler.
@@ -32,7 +34,7 @@ func (s spoolerScanner) Scan() ([]core.PrinterInfo, error) {
 	if s.backend == nil {
 		return nil, errNoSpooler
 	}
-	return seedPrinters(s.backend, s.host), nil
+	return seedPrintersWithSaved(s.backend, s.host, s.saved), nil
 }
 
 // scanRunner runs work off the UI thread and then done on it.
@@ -60,7 +62,7 @@ func (a *bridgeApp) printerScanner() printerScanner {
 	if a.scanner != nil {
 		return a.scanner
 	}
-	return spoolerScanner{backend: a.backend, host: a.host}
+	return spoolerScanner{backend: a.backend, host: a.host, saved: a.cfg.Printers}
 }
 
 // scanRunner is the runner in use: the injected one, else a goroutine.

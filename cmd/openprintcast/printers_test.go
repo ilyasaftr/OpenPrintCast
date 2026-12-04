@@ -148,6 +148,69 @@ func TestSeededPrintersKeepDetectionAndReason(t *testing.T) {
 	}
 }
 
+func TestDiscoverUnifiesPhysicalQueuesOnSamePortAndDriver(t *testing.T) {
+	backend := evidenceBackend{evidence: []winspool.PrinterEvidence{
+		{Name: "EPSON L3210 Series (Copy 1)", DriverName: "EPSON L3210 Series", PortName: "usb005"},
+		{Name: "EPSON L3210 Series", DriverName: "EPSON L3210 Series", PortName: "USB005"},
+		{Name: "EPSON L3210 Series (Copy 2)", DriverName: "EPSON L3210 Series", PortName: "USB006"},
+		{Name: "EPSON alternate driver", DriverName: "Generic / Text Only", PortName: "USB005"},
+		{Name: "Microsoft Print to PDF", DriverName: "Microsoft Print To PDF", PortName: "PORTPROMPT:"},
+		{Name: "Microsoft XPS Document Writer", DriverName: "Microsoft XPS Document Writer", PortName: "PORTPROMPT:"},
+	}}
+
+	printers := discoverPrinters(backend, "PC", nil)
+	if got, want := len(printers), 5; got != want {
+		t.Fatalf("discovered %d printers, want %d: %v", got, want, windowsNames(printers))
+	}
+	for _, name := range []string{
+		"EPSON L3210 Series",
+		"EPSON L3210 Series (Copy 2)",
+		"EPSON alternate driver",
+		"Microsoft Print to PDF",
+		"Microsoft XPS Document Writer",
+	} {
+		printerByName(t, printers, name)
+	}
+	for _, printer := range printers {
+		if printer.WindowsName == "EPSON L3210 Series (Copy 1)" {
+			t.Fatal("same-port copy queue was not collapsed")
+		}
+	}
+}
+
+func TestDiscoverKeepsThePreviouslySharedSamePortQueue(t *testing.T) {
+	const base, copyName = "EPSON L3210 Series", "EPSON L3210 Series (Copy 1)"
+	backend := evidenceBackend{evidence: []winspool.PrinterEvidence{
+		{Name: base, DriverName: "EPSON L3210 Series", PortName: "USB005"},
+		{Name: copyName, DriverName: "EPSON L3210 Series", PortName: "USB005"},
+	}}
+	saved := []core.PrinterEntry{
+		{WindowsName: base, AirPrintName: base + " (PC)", Enabled: false},
+		{WindowsName: copyName, AirPrintName: "Front Desk", Location: "Lobby", Enabled: true},
+	}
+
+	printers := discoverPrinters(backend, "PC", saved)
+	if len(printers) != 1 {
+		t.Fatalf("discovered %d queues, want one: %+v", len(printers), printers)
+	}
+	got := printers[0]
+	if got.WindowsName != copyName || !got.Enabled || got.AirPrintName != "Front Desk" || got.Location != "Lobby" {
+		t.Fatalf("deduplicated printer lost its selected queue preferences: %+v", got)
+	}
+}
+
+func TestDeduplicatePortQueuesKeepsCanonicalNameAndDefault(t *testing.T) {
+	descriptors := []winspool.PrinterDescriptor{
+		{Name: "EPSON L3210 Series (Copy 1)", DriverName: "EPSON L3210 Series", PortName: "USB005", IsDefault: true},
+		{Name: "EPSON L3210 Series", DriverName: "EPSON L3210 Series", PortName: "USB005"},
+	}
+
+	got := deduplicatePrinterDescriptors(descriptors, "PC", nil)
+	if len(got) != 1 || got[0].Name != "EPSON L3210 Series" || !got[0].IsDefault {
+		t.Fatalf("deduplicated descriptors = %+v, want canonical queue retaining default status", got)
+	}
+}
+
 func TestDiscoverAppliesVirtualOverrides(t *testing.T) {
 	yes, no := true, false
 	saved := []core.PrinterEntry{
