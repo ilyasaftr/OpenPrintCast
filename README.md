@@ -12,6 +12,7 @@
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="Platform: Windows 10/11, amd64 and arm64" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%C2%B7%20amd64%20%7C%20arm64-0078d4">
   <img alt="Written in Go" src="https://img.shields.io/badge/Go-1.27-00add8">
+  <a href="https://awesomemygo.dev/apps/openprintcast"><img alt="Listed on Awesome MyGo" src="https://awesomemygo.dev/badge.svg"></a>
 </p>
 
 OpenPrintCast is a small tray app that shares the printers on a Windows PC as
