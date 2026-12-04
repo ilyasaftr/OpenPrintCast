@@ -6,9 +6,7 @@ import (
 	"log"
 	"math/rand"
 	"net"
-	"reflect"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/miekg/dns"
@@ -167,9 +165,9 @@ func newClient(opts clientOpts) (*client, error) {
 
 var cleanupFreq = 5 * time.Second
 
-// Start listeners and waits for the shutdown signal from exit channel
+// mainloop receives DNS responses, publishes changed service entries, and
+// expires entries whose TTL has elapsed.
 func (c *client) mainloop(ctx context.Context, params *lookupParams) {
-	// start listening for responses
 	msgCh := make(chan *dns.Msg, 32)
 	if c.ipv4conn != nil {
 		go c.recv(ctx, c.ipv4conn, msgCh)
@@ -178,142 +176,21 @@ func (c *client) mainloop(ctx context.Context, params *lookupParams) {
 		go c.recv(ctx, c.ipv6conn, msgCh)
 	}
 
-	// Iterate through channels from listeners goroutines
-	var entries map[string]*ServiceEntry
 	sentEntries := make(map[string]*ServiceEntry)
-
 	ticker := time.NewTicker(cleanupFreq)
 	defer ticker.Stop()
 	for {
-		var now time.Time
 		select {
 		case <-ctx.Done():
-			// Context expired. Notify subscriber that we are done here.
 			params.done()
 			c.shutdown()
 			return
-		case t := <-ticker.C:
-			for k, e := range sentEntries {
-				if t.After(e.Expiry) {
-					params.Removed <- e
-					delete(sentEntries, k)
-				}
-			}
-			continue
+		case now := <-ticker.C:
+			expireSentEntries(sentEntries, params, now)
 		case msg := <-msgCh:
-			now = time.Now()
-			entries = make(map[string]*ServiceEntry)
-			sections := append(msg.Answer, msg.Ns...)
-			sections = append(sections, msg.Extra...)
-
-			for _, answer := range sections {
-				switch rr := answer.(type) {
-				case *dns.PTR:
-					if params.ServiceName() != rr.Hdr.Name {
-						continue
-					}
-					if params.ServiceInstanceName() != "" && params.ServiceInstanceName() != rr.Ptr {
-						continue
-					}
-					if _, ok := entries[rr.Ptr]; !ok {
-						entries[rr.Ptr] = newServiceEntry(
-							trimDot(strings.Replace(rr.Ptr, rr.Hdr.Name, "", -1)),
-							params.Service,
-							params.Domain)
-					}
-					entries[rr.Ptr].Expiry = now.Add(time.Duration(rr.Hdr.Ttl) * time.Second)
-				case *dns.SRV:
-					if params.ServiceInstanceName() != "" && params.ServiceInstanceName() != rr.Hdr.Name {
-						continue
-					} else if !strings.HasSuffix(rr.Hdr.Name, params.ServiceName()) {
-						continue
-					}
-					if _, ok := entries[rr.Hdr.Name]; !ok {
-						entries[rr.Hdr.Name] = newServiceEntry(
-							trimDot(strings.Replace(rr.Hdr.Name, params.ServiceName(), "", 1)),
-							params.Service,
-							params.Domain)
-					}
-					entries[rr.Hdr.Name].HostName = rr.Target
-					entries[rr.Hdr.Name].Port = int(rr.Port)
-					entries[rr.Hdr.Name].Expiry = now.Add(time.Duration(rr.Hdr.Ttl) * time.Second)
-				case *dns.TXT:
-					if params.ServiceInstanceName() != "" && params.ServiceInstanceName() != rr.Hdr.Name {
-						continue
-					} else if !strings.HasSuffix(rr.Hdr.Name, params.ServiceName()) {
-						continue
-					}
-					if _, ok := entries[rr.Hdr.Name]; !ok {
-						entries[rr.Hdr.Name] = newServiceEntry(
-							trimDot(strings.Replace(rr.Hdr.Name, params.ServiceName(), "", 1)),
-							params.Service,
-							params.Domain)
-					}
-					entries[rr.Hdr.Name].Text = rr.Txt
-					entries[rr.Hdr.Name].Expiry = now.Add(time.Duration(rr.Hdr.Ttl) * time.Second)
-				}
-			}
-			// Associate IPs in a second round as other fields should be filled by now.
-			for _, answer := range sections {
-				switch rr := answer.(type) {
-				case *dns.A:
-					for k, e := range entries {
-						if e.HostName == rr.Hdr.Name {
-							entries[k].AddrIPv4 = append(entries[k].AddrIPv4, rr.A)
-						}
-					}
-				case *dns.AAAA:
-					for k, e := range entries {
-						if e.HostName == rr.Hdr.Name {
-							entries[k].AddrIPv6 = append(entries[k].AddrIPv6, rr.AAAA)
-						}
-					}
-				}
-			}
-		}
-
-		if len(entries) > 0 {
-			for k, e := range entries {
-				if !e.Expiry.After(now) {
-					delete(entries, k)
-					if se, ok := sentEntries[k]; ok {
-						params.Removed <- se
-						delete(sentEntries, k)
-					}
-					continue
-				}
-
-				if se, ok := sentEntries[k]; ok {
-					// only resend if a value differes from the previously sent item
-					if e.HostName == se.HostName &&
-						e.Port == se.Port &&
-						reflect.DeepEqual(e.Text, se.Text) &&
-						e.Expiry.After(now) == se.Expiry.After(now) &&
-						reflect.DeepEqual(e.AddrIPv4, se.AddrIPv4) &&
-						reflect.DeepEqual(e.AddrIPv6, se.AddrIPv6) {
-						sentEntries[k].Expiry = e.Expiry
-						continue
-					}
-				}
-
-				// If this is an DNS-SD query do not throw PTR away.
-				// It is expected to have only PTR for enumeration
-				if params.ServiceRecord.ServiceTypeName() != params.ServiceRecord.ServiceName() {
-					// Require at least one resolved IP address for ServiceEntry
-					// TODO: wait some more time as chances are high both will arrive.
-					if len(e.AddrIPv4) == 0 && len(e.AddrIPv6) == 0 {
-						continue
-					}
-				}
-				// Submit entry to subscriber and cache it.
-				// This is also a point to possibly stop probing actively for a
-				// service entry.
-				params.Entries <- e
-				sentEntries[k] = e
-				if !params.isBrowsing {
-					params.disableProbing()
-				}
-			}
+			now := time.Now()
+			entries := serviceEntriesFromMessage(msg, params, now)
+			publishServiceEntries(entries, sentEntries, params, now)
 		}
 	}
 }
