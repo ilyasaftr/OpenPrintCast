@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // The USB printing device interface of usbprint.sys, the class driver
@@ -37,6 +38,7 @@ var (
 	procSetupDiEnumDeviceInterfaces = setupapi.NewProc("SetupDiEnumDeviceInterfaces")
 	procSetupDiGetDeviceInterfaceW  = setupapi.NewProc("SetupDiGetDeviceInterfaceDetailW")
 	procSetupDiDestroy              = setupapi.NewProc("SetupDiDestroyDeviceInfoList")
+	procSetupDiOpenIfaceKey         = setupapi.NewProc("SetupDiOpenDeviceInterfaceRegKey")
 )
 
 const (
@@ -67,8 +69,15 @@ func (d *usbprintDevice) setReadTimeout(timeout time.Duration) {
 	d.timeout = timeout
 }
 
+// usbPrintPath is one present USB print interface and the spooler port it
+// belongs to (USB001 and so on) when usbprint.sys exposes that mapping.
+type usbPrintPath struct {
+	path string
+	port string
+}
+
 // enumUSBPrintPaths lists the device paths of every present USB printer.
-func enumUSBPrintPaths() ([]string, error) {
+func enumUSBPrintPaths() ([]usbPrintPath, error) {
 	set, _, err := syscall.SyscallN(procSetupDiGetClassDevsW.Addr(),
 		uintptr(unsafe.Pointer(&guidUSBPrint)), 0, 0, digcfPresent|digcfDeviceInterface)
 	if set == 0 || windows.Handle(set) == windows.InvalidHandle {
@@ -76,7 +85,7 @@ func enumUSBPrintPaths() ([]string, error) {
 	}
 	defer syscall.SyscallN(procSetupDiDestroy.Addr(), set)
 
-	var paths []string
+	var paths []usbPrintPath
 	for index := 0; ; index++ {
 		data := spDeviceInterfaceData{size: uint32(unsafe.Sizeof(spDeviceInterfaceData{}))}
 		res, _, err := syscall.SyscallN(procSetupDiEnumDeviceInterfaces.Addr(),
@@ -108,9 +117,29 @@ func enumUSBPrintPaths() ([]string, error) {
 		}
 		chars := (*[1 << 20]uint16)(unsafe.Pointer(&buf[4]))[:(needed-4)/2]
 		if path := strings.TrimRight(string(utf16.Decode(chars)), "\x00"); path != "" {
-			paths = append(paths, path)
+			paths = append(paths, usbPrintPath{path: path, port: usbPrintPort(set, &data)})
 		}
 	}
+}
+
+// usbPrintPort reads the port monitor's mapping from the interface's Device
+// Parameters key: Base Name plus Port Number make USB005 and its siblings.
+func usbPrintPort(set uintptr, data *spDeviceInterfaceData) string {
+	handle, _, _ := syscall.SyscallN(procSetupDiOpenIfaceKey.Addr(), set, uintptr(unsafe.Pointer(data)), 0, windows.KEY_READ)
+	if handle == 0 || windows.Handle(handle) == windows.InvalidHandle {
+		return ""
+	}
+	key := registry.Key(syscall.Handle(handle))
+	defer key.Close()
+	base, _, err := key.GetStringValue("Base Name")
+	if err != nil || base == "" {
+		return ""
+	}
+	number, _, err := key.GetIntegerValue("Port Number")
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s%03d", base, number)
 }
 
 // openUSBPrint opens one device path for overlapped reading and writing.
@@ -170,7 +199,7 @@ func (d *usbprintDevice) overlappedIO(write bool, p []byte) (int, error) {
 		err = windows.ReadFile(d.handle, p, &done, &overlapped)
 	}
 	if err != nil && err != windows.ERROR_IO_PENDING {
-		return 0, err
+		return int(done), err
 	}
 	if err == nil {
 		return int(done), nil // completed inline
@@ -191,7 +220,7 @@ func (d *usbprintDevice) overlappedIO(write bool, p []byte) (int, error) {
 		return 0, errTimeout
 	}
 	if err := windows.GetOverlappedResult(d.handle, &overlapped, &done, false); err != nil {
-		return 0, err
+		return int(done), err
 	}
 	return int(done), nil
 }
@@ -211,12 +240,34 @@ func cancelIoEx(handle windows.Handle, overlapped *windows.Overlapped) error {
 // Write sends bytes to the printer.
 func (d *usbprintDevice) Write(p []byte) (int, error) { return d.overlappedIO(true, p) }
 
-// Read receives bytes from the printer.
-func (d *usbprintDevice) Read(p []byte) (int, error) { return d.overlappedIO(false, p) }
+// Read receives bytes from the printer. usbprint.sys can answer an empty
+// read immediately instead of holding it open until input arrives; polling
+// here gives the caller the timeout semantics the protocol expects.
+func (d *usbprintDevice) Read(p []byte) (int, error) {
+	timeout := d.timeout
+	if timeout == 0 {
+		timeout = ioTimeout
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		n, err := d.overlappedIO(false, p)
+		if n > 0 || err != nil {
+			return n, err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return 0, errTimeout
+		}
+		if remaining > 10*time.Millisecond {
+			remaining = 10 * time.Millisecond
+		}
+		time.Sleep(remaining)
+	}
+}
 
 // openPrinterDevice finds the USB printing device the Windows queue
 // printer prints to and opens it, with its IEEE 1284 device ID.
-func openPrinterDevice(printer string) (deviceHandle, error) {
+func openPrinterDevice(printer, port string) (deviceHandle, error) {
 	paths, err := enumUSBPrintPaths()
 	if err != nil {
 		return deviceHandle{}, err
@@ -225,8 +276,11 @@ func openPrinterDevice(printer string) (deviceHandle, error) {
 		return deviceHandle{}, errNoProbeSource
 	}
 	want := normalize(printer)
-	for _, path := range paths {
-		dev, err := openUSBPrint(path)
+	for _, candidate := range paths {
+		if port != "" && !strings.EqualFold(candidate.port, port) {
+			continue
+		}
+		dev, err := openUSBPrint(candidate.path)
 		if err != nil {
 			continue
 		}

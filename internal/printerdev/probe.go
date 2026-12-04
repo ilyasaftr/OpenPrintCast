@@ -103,9 +103,16 @@ var probeMutex sync.Mutex
 // vendor probes in order and returns what the matching one reads.
 // errNoProbeSource means no device matches or no probe recognizes it.
 func Probe(ctx context.Context, printer string) (Facts, error) {
+	return ProbeWithPort(ctx, printer, "")
+}
+
+// ProbeWithPort is Probe with the queue's spooler port. The port lets the
+// transport tell identical USB printers apart; without it the first device
+// with a matching model string wins.
+func ProbeWithPort(ctx context.Context, printer, port string) (Facts, error) {
 	probeMutex.Lock()
 	defer probeMutex.Unlock()
-	handle, err := openPrinterDevice(printer)
+	handle, err := openPrinterDevice(printer, port)
 	if err != nil {
 		return Facts{}, err
 	}

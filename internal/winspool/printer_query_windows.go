@@ -142,5 +142,13 @@ func platformStatusBits(printer string) (uint32, bool) {
 	if err != nil {
 		return 0, false
 	}
-	return info.status()
+	statusBits, ok := info.status()
+	if !ok {
+		return 0, false
+	}
+	attributes, ok := info.attributes()
+	if !ok {
+		return 0, false
+	}
+	return statusBitsWithAttributes(statusBits, attributes), true
 }

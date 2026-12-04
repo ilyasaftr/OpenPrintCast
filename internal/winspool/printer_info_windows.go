@@ -93,6 +93,15 @@ func (r printerInfo2Record) port() *uint16 { return r.pointerField(3) }
 // driver is the pDriverName field (fifth pointer).
 func (r printerInfo2Record) driver() *uint16 { return r.pointerField(4) }
 
+// attributes reads the Attributes DWORD immediately after the 13 pointers.
+func (r printerInfo2Record) attributes() (uint32, bool) {
+	off := 13 * ptrSize
+	if off+4 > uintptr(len(r)) {
+		return 0, false
+	}
+	return *(*uint32)(unsafe.Pointer(&r[off])), true
+}
+
 // status reads the Status DWORD, reporting false if the buffer is too short.
 func (r printerInfo2Record) status() (uint32, bool) {
 	off := printerInfo2StatusOffset()

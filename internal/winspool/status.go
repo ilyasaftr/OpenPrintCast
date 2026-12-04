@@ -60,6 +60,19 @@ const (
 	statusPowerSave        uint32 = 0x01000000
 )
 
+// printerAttributeWorkOffline is PRINTER_ATTRIBUTE_WORK_OFFLINE. Windows
+// stores this queue state in PRINTER_INFO_2.Attributes, not Status.
+const printerAttributeWorkOffline uint32 = 0x00000400
+
+// statusBitsWithAttributes folds the queue's explicit Work Offline setting
+// into the status mask consumed by both the UI and the IPP status path.
+func statusBitsWithAttributes(statusBits, attributes uint32) uint32 {
+	if attributes&printerAttributeWorkOffline != 0 {
+		statusBits |= statusOffline
+	}
+	return statusBits
+}
+
 // faultBits are hard-fault bits: the device cannot print until the
 // condition clears. Includes pending-deletion (the queue is going away)
 // and manual-feed (the job is blocked until an operator feeds paper).

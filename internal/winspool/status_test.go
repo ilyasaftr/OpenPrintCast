@@ -61,6 +61,20 @@ func TestStatusBitsDegradedStaysReady(t *testing.T) {
 	}
 }
 
+func TestWorkOfflineAttributeIsReportedAcrossAppStatusPaths(t *testing.T) {
+	bits := statusBitsWithAttributes(0, printerAttributeWorkOffline)
+	if got := StatusFromWinspoolBits(bits); got != PrinterStatusOffline {
+		t.Fatalf("queue status = %q, want offline", got)
+	}
+	state, reasons := IPPStateFromWinspoolBits(bits)
+	if state != ippStateStopped || len(reasons) != 1 || reasons[0] != "offline" {
+		t.Fatalf("IPP state=%d reasons=%v, want stopped/offline", state, reasons)
+	}
+	if got := StatusFromWinspoolBits(statusBitsWithAttributes(0, 0)); got != PrinterStatusReady {
+		t.Fatalf("queue without Work Offline = %q, want ready", got)
+	}
+}
+
 func TestStatusCodesAndAcceptsJobs(t *testing.T) {
 	if PrinterStatusReady.AsCode() != "ready" || PrinterStatusUnknown.AsCode() != "unknown" {
 		t.Fatal("bad status codes")

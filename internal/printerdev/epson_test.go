@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"testing"
 
@@ -242,6 +243,33 @@ func TestEpsonProbeFailsOnADeadDevice(t *testing.T) {
 	prober := epsonProber{}
 	if _, err := prober.probe(context.Background(), errReader{}, "MFG:EPSON;MDL:L3210 Series;"); err == nil {
 		t.Fatal("a device that errors on every read and write must fail the probe")
+	}
+}
+
+func TestParseST2L3210HardwareFrame(t *testing.T) {
+	// Captured from the USB-connected L3210 on Windows: four tanks reporting
+	// Epson's unknown level (105), the 32-byte page-counter form and serial
+	// in field 0x40 rather than 0x1f. The serial value is anonymized.
+	payload, err := hex.DecodeString("010104060201000f0d030100690503690402690301691003010a4e130101190c0000000000756e6b6e6f776e2804ff0100003620fffffffffffffffffb5500003530000038000000ffffffff000000000000000037050200000000400a53414d504c4531323334ffff6c30003b078d160000591a0000ffff410a1500ff0075010000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff2f163b0c480501ffff0c034b017c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := &Facts{}
+	parseST2(payload, facts)
+	if len(facts.Supplies) != 4 {
+		t.Fatalf("want 4 ink supplies, got %d: %+v", len(facts.Supplies), facts.Supplies)
+	}
+	for i, color := range []string{"black", "yellow", "magenta", "cyan"} {
+		supply := facts.Supplies[i]
+		if supply.Color != color || supply.Level != core.SupplyLevelUnknown || supply.Kind != core.SupplyInk {
+			t.Errorf("supply %d: got %+v, want %s ink level unknown", i, supply, color)
+		}
+	}
+	if facts.Serial != "SAMPLE1234" {
+		t.Errorf("serial: got %q", facts.Serial)
+	}
+	if facts.PagesColor != 22011 || facts.PagesMonochrome != 12341 || facts.PagesBlank != 56 {
+		t.Errorf("page counters: got %d/%d/%d", facts.PagesColor, facts.PagesMonochrome, facts.PagesBlank)
 	}
 }
 

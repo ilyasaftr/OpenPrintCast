@@ -69,12 +69,13 @@ func (s *d4Session) writePacket(psid, ssid uint8, credit uint8, payload []byte) 
 // fill reads at least n bytes into the pending buffer.
 func (s *d4Session) fill(n int) error {
 	for len(s.pending) < n {
-		buf := make([]byte, n-len(s.pending)+128)
+		// usbprint.sys can fail a short read when a USB packet is larger.
+		buf := make([]byte, 1024)
 		read, err := s.rw.Read(buf)
 		if read > 0 {
 			s.pending = append(s.pending, buf[:read]...)
 		}
-		if err != nil {
+		if err != nil && read == 0 {
 			return err
 		}
 		if read == 0 {
@@ -112,23 +113,28 @@ func (s *d4Session) readPacket(socket uint8) (packet, error) {
 }
 
 // readPacketRaw reads the next packet off the wire, whichever socket it
-// belongs to.
+// belongs to. USBPRINT sometimes delivers padding or fragments of an older
+// burst before a packet. Invalid lengths resynchronize by one byte, not by a
+// whole header - the next real header often starts inside those bytes.
 func (s *d4Session) readPacketRaw() (packet, error) {
-	if err := s.fill(d4HeaderLen); err != nil {
-		return packet{}, fmt.Errorf("read packet header: %w", err)
+	for {
+		if err := s.fill(d4HeaderLen); err != nil {
+			return packet{}, fmt.Errorf("read packet header: %w", err)
+		}
+		header := append([]byte(nil), s.pending[:d4HeaderLen]...)
+		length := int(binary.BigEndian.Uint16(header[2:4]))
+		if length < d4HeaderLen {
+			s.pending = s.pending[1:]
+			continue
+		}
+		s.pending = s.pending[d4HeaderLen:]
+		if err := s.fill(length - d4HeaderLen); err != nil {
+			return packet{}, fmt.Errorf("read packet payload: %w", err)
+		}
+		payload := append([]byte(nil), s.pending[:length-d4HeaderLen]...)
+		s.pending = s.pending[length-d4HeaderLen:]
+		return packet{psid: header[0], payload: payload}, nil
 	}
-	header := append([]byte(nil), s.pending[:d4HeaderLen]...)
-	s.pending = s.pending[d4HeaderLen:]
-	length := int(binary.BigEndian.Uint16(header[2:4]))
-	if length < d4HeaderLen {
-		return packet{psid: header[0]}, nil
-	}
-	if err := s.fill(length - d4HeaderLen); err != nil {
-		return packet{}, fmt.Errorf("read packet payload: %w", err)
-	}
-	payload := append([]byte(nil), s.pending[:length-d4HeaderLen]...)
-	s.pending = s.pending[length-d4HeaderLen:]
-	return packet{psid: header[0], payload: payload}, nil
 }
 
 // drain throws away whatever the printer sent before the session started:
@@ -145,7 +151,8 @@ func drain(rw io.ReadWriter) {
 	defer shorter.setReadTimeout(ioTimeout)
 	buf := make([]byte, 1024)
 	for {
-		if _, err := rw.Read(buf); err != nil {
+		n, err := rw.Read(buf)
+		if err != nil || n == 0 {
 			return
 		}
 	}
@@ -237,11 +244,17 @@ func (s *d4Session) openChannel() error {
 	return nil
 }
 
+// closeD4 closes the control channel and exits packet mode, best effort.
+// Its failures must not discard facts already read from the printer.
+func (s *d4Session) closeD4() {
+	_, _ = s.control([]byte{0x02, epsonCtrlSocket, epsonCtrlSocket})
+	_, _ = s.control([]byte{0x08})
+}
+
 // request sends one EPSON-CTRL frame on the control channel and returns the
-// first answer packet's payload. The credit dance comes first, exactly as
-// the hardware-verified implementation does it: take send credit from the
-// printer with CreditRequest, grant it eight reply credits, then send the
-// frame carrying eight credits. A printer that stays quiet answers with
+// first answer packet's payload. The credit dance takes send credit from the
+// printer with CreditRequest, grants it eight reply credits, then sends the
+// frame with zero header credit. A printer that stays quiet answers with
 // nothing within the sweeps.
 func (s *d4Session) request(frame []byte) ([]byte, error) {
 	if err := s.creditRequest(); err != nil {
@@ -251,7 +264,7 @@ func (s *d4Session) request(frame []byte) ([]byte, error) {
 	if _, err := s.control(grant); err != nil {
 		return nil, fmt.Errorf("credit grant: %w", err)
 	}
-	if err := s.writePacket(epsonCtrlSocket, epsonCtrlSocket, 8, frame); err != nil {
+	if err := s.writePacket(epsonCtrlSocket, epsonCtrlSocket, 0, frame); err != nil {
 		return nil, err
 	}
 	var lastErr error

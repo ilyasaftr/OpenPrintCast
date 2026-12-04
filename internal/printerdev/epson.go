@@ -38,6 +38,7 @@ func (epsonProber) probe(ctx context.Context, rw io.ReadWriter, deviceID string)
 	if err != nil {
 		return Facts{}, err
 	}
+	defer session.closeD4()
 
 	var statusErr error
 	status, err := epsonCommand(session, "st", []byte{0x01})
@@ -182,7 +183,7 @@ var st2ErrorReasons = map[byte]string{
 
 // parseST2 walks the type-length-value elements of the frame and decodes
 // the ones the bridge reports: ink levels (0x0f), waste ink percents
-// (0x0d), the serial (0x1f) and the error code (0x02).
+// (0x0d), the serial (0x1f/0x40) and the error code (0x02).
 func parseST2(frame []byte, facts *Facts) {
 	for len(frame) >= 2 {
 		ftype, length := frame[0], int(frame[1])
@@ -203,7 +204,7 @@ func parseST2(frame []byte, facts *Facts) {
 					facts.StateReasons = append(facts.StateReasons, reason)
 				}
 			}
-		case 0x1f:
+		case 0x1f, 0x40:
 			if serial := strings.TrimRight(string(item), "\x00"); serial != "" {
 				facts.Serial = serial
 			}
@@ -225,13 +226,19 @@ func parseST2Ink(item []byte, facts *Facts) {
 		return
 	}
 	for offset := 1; offset+3 <= len(item); offset += stride {
-		cartridge, inkColor, level := item[offset], item[offset+1], item[offset+2]
-		if level > core.MaxSupplyPercent {
+		cartridge, inkColor, rawLevel := item[offset], item[offset+1], item[offset+2]
+		level := core.SupplyLevel(rawLevel)
+		switch {
+		case rawLevel == 105:
+			level = core.SupplyLevelUnknown
+		case rawLevel == 110:
+			continue // no cartridge in this slot
+		case rawLevel > core.MaxSupplyPercent:
 			continue // not a percentage: a placeholder record
 		}
 		supply := core.Supply{
 			Kind:  core.SupplyInk,
-			Level: core.SupplyLevel(level),
+			Level: level,
 		}
 		if color, ok := st2InkColors[inkColor]; ok {
 			supply.Color = color
@@ -247,9 +254,10 @@ func parseST2Ink(item []byte, facts *Facts) {
 // signed counters — plain and photo paper counters first, then the color,
 // monochrome and blank sheet counts. The counters are signed because -1
 // is how a model says it does not count that kind of sheet; negative
-// values are kept so Facts can tell "zero sheets" from "no counter".
+// values are kept so Facts can tell "zero sheets" from "no counter". Some
+// models append bytes after the five counters.
 func parseST2PageCounts(item []byte, facts *Facts) {
-	if len(item) != 20 {
+	if len(item) < 20 {
 		return
 	}
 	facts.PagesColor = int(int32(binary.LittleEndian.Uint32(item[8:12])))
