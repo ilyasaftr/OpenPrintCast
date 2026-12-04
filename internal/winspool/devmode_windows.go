@@ -49,6 +49,7 @@ type printerDevMode struct {
 	printQuality  int16
 	color         int16
 	duplex        int16
+	yResolution   int16
 }
 
 // devModeOf views the start of a validated DEVMODE buffer.
@@ -189,6 +190,34 @@ func printDevMode(printer string, name *uint16, options core.PrintOptions) ([]by
 	if err != nil {
 		return nil, false, err
 	}
+	customQuality := 0
+	if isEpsonL3210Driver(handle) && (options.Quality != 0 || options.Resolution != (core.PrintResolution{})) {
+		quality, ok := epsonL3210QualityForRequest(buf, options)
+		if !ok {
+			return nil, false, SpoolError(printer, "print quality conflicts with or is unsupported for the requested resolution")
+		}
+		if quality != 0 {
+			if !applyEpsonL3210Quality(buf, quality) {
+				return nil, false, SpoolError(printer, "Epson print quality is unavailable for this driver mode")
+			}
+			customQuality = quality
+			options.Quality = 0
+			options.Resolution = core.PrintResolution{}
+		}
+	}
+	if options.Resolution != (core.PrintResolution{}) {
+		dc, _ := createPrinterDC(name, buf)
+		if dc == 0 {
+			return nil, false, SpoolError(printer, "cannot validate the requested print resolution")
+		}
+		matches := deviceCaps(dc, gdiLogPixelsX) == options.Resolution.X &&
+			deviceCaps(dc, gdiLogPixelsY) == options.Resolution.Y
+		procDeleteDC.Call(dc)
+		if !matches {
+			return nil, false, SpoolError(printer, "printer does not support the requested resolution")
+		}
+		options.Resolution = core.PrintResolution{}
+	}
 	mode := devModeOf(buf)
 	defaultMonochrome := mode.fields&dmColor != 0 && mode.color == 1
 	request, err := applyDevModeOptions(printer, mode, options)
@@ -199,6 +228,11 @@ func printDevMode(printer string, name *uint16, options core.PrintOptions) ([]by
 	runtime.KeepAlive(buf)
 	if int32(result) != 1 || !request.honoredBy(mode) {
 		return nil, false, SpoolError(printer, "printer rejected requested print settings")
+	}
+	if customQuality != 0 {
+		if quality, ok := epsonL3210QualityFromMode(buf); !ok || quality != customQuality {
+			return nil, false, SpoolError(printer, "printer rejected requested Epson print quality")
+		}
 	}
 	return buf, defaultMonochrome, nil
 }
@@ -231,10 +265,19 @@ func platformPrintQualities(printer string) ([]int, int, bool) {
 		return nil, 0, false
 	}
 	buf, err := currentDevMode(printer, handle, name)
-	closePrinter(handle)
 	if err != nil {
+		closePrinter(handle)
 		return nil, 0, false
 	}
+	if isEpsonL3210Driver(handle) {
+		closePrinter(handle)
+		defaultQuality, ok := epsonL3210QualityFromMode(buf)
+		if !ok {
+			return nil, 0, false
+		}
+		return []int{3, 4, 5}, defaultQuality, true
+	}
+	closePrinter(handle)
 	defaultQuality, ok := defaultPrintQuality(devModeOf(buf))
 	if !ok {
 		return nil, 0, false

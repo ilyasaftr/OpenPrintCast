@@ -80,6 +80,12 @@ type MediaDetails struct {
 	MarginsKnown             bool
 }
 
+// PrintResolution is a driver-supported horizontal and vertical print
+// resolution, in dots per inch.
+type PrintResolution struct {
+	X, Y int
+}
+
 // MediaSize identifies a driver-supported paper size in hundredths of a mm.
 type MediaSize struct {
 	Width, Height            int

@@ -46,6 +46,7 @@ type renderSettingsState struct {
 	orientation capabilityCache[bool]
 	duplex      capabilityCache[bool]
 	qualities   capabilityCache[qualityCapability]
+	resolutions capabilityCache[[]core.PrintResolution]
 	media       capabilityCache[[]core.MediaSize]
 }
 
@@ -179,6 +180,25 @@ func (b SystemBackend) PrintQualities(printer string) ([]int, int, bool) {
 	supported, def, known := platformPrintQualities(printer)
 	b.settings.qualities.store(&b.settings.mu, printer, qualityCapability{supported: append([]int(nil), supported...), def: def, known: known})
 	return supported, def, known
+}
+
+// SupportedResolutions reports resolutions that the driver can select.
+func (b SystemBackend) SupportedResolutions(printer string) []core.PrintResolution {
+	if b.settings == nil {
+		return platformSupportedResolutions(printer)
+	}
+	if cached, ok := b.settings.resolutions.lookup(&b.settings.mu, printer); ok {
+		return append([]core.PrintResolution(nil), cached...)
+	}
+	resolutions := platformSupportedResolutions(printer)
+	b.settings.resolutions.store(&b.settings.mu, printer, append([]core.PrintResolution(nil), resolutions...))
+	return resolutions
+}
+
+// ResolutionForQuality reports the driver resolution used by a selectable
+// quality, when the driver exposes that mapping.
+func (b SystemBackend) ResolutionForQuality(printer string, quality int) (core.PrintResolution, bool) {
+	return platformResolutionForQuality(printer, quality)
 }
 
 // SetReadSupplyLevels switches reading ink and toner levels over SNMP on or

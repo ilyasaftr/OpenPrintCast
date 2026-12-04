@@ -168,7 +168,7 @@ func mediaAttrs(shared *SharedState, printer core.PrinterInfo) goipp.Attributes 
 		attrs.Add(keywordAttr("media-ready", first.name))
 		attrs.Add(collectionAttr("media-col-ready", col))
 	}
-	return append(attrs, resolutionAttrs(info)...)
+	return append(attrs, resolutionAttrs(info, supportedResolutions(shared, printer))...)
 }
 
 // mediaSupportedAttrs holds the *-supported attributes for the first choice.
@@ -222,14 +222,30 @@ func mediaReady(shared *SharedState, printer core.PrinterInfo) bool {
 	return ok && ready.MediaReady(printer.WindowsName)
 }
 
-func resolutionAttrs(info core.MediaDetails) goipp.Attributes {
+func resolutionAttrs(info core.MediaDetails, supported []core.PrintResolution) goipp.Attributes {
 	if info.DPIX <= 0 || info.DPIY <= 0 {
 		return nil
 	}
-	resolution := goipp.Resolution{Xres: info.DPIX, Yres: info.DPIY, Units: goipp.UnitsDpi}
+	defaultResolution := core.PrintResolution{X: info.DPIX, Y: info.DPIY}
+	supportedAttr := goipp.Attribute{Name: "printer-resolution-supported"}
+	seen := make(map[core.PrintResolution]bool)
+	add := func(resolution core.PrintResolution) {
+		if resolution.X <= 0 || resolution.Y <= 0 || !resolution.Valid() || seen[resolution] {
+			return
+		}
+		seen[resolution] = true
+		supportedAttr.Values.Add(goipp.TagResolution, goipp.Resolution{
+			Xres: resolution.X, Yres: resolution.Y, Units: goipp.UnitsDpi,
+		})
+	}
+	add(defaultResolution)
+	for _, resolution := range supported {
+		add(resolution)
+	}
+	resolution := goipp.Resolution{Xres: defaultResolution.X, Yres: defaultResolution.Y, Units: goipp.UnitsDpi}
 	return goipp.Attributes{
 		resolutionAttr("printer-resolution-default", resolution),
-		resolutionAttr("printer-resolution-supported", resolution),
+		supportedAttr,
 	}
 }
 

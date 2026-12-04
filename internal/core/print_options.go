@@ -7,6 +7,7 @@ const (
 	minQuality     = 3
 	maxQuality     = 5
 	maxPaperID     = 32767
+	maxPrintDPI    = 9600
 	// Open-ended page-range sentinels: "last page" and "second to last".
 	lastPageSentinel         = 0x7fffffff
 	secondToLastPageSentinel = 0x7ffffffe
@@ -38,12 +39,16 @@ type PrintOptions struct {
 	Orientation int
 	Quality     int
 	PaperID     int
+	Resolution  PrintResolution
 	Sides       Sides
 	Overrides   []PageOverride
 }
 
 func (o PrintOptions) Valid() bool {
 	if o.Monochrome && o.Color {
+		return false
+	}
+	if !o.Resolution.Valid() {
 		return false
 	}
 	if o.Orientation != 0 && (o.Orientation < minOrientation || o.Orientation > maxOrientation) {
@@ -97,7 +102,15 @@ func (o PrintOptions) IncludesPage(page int) bool {
 }
 
 func (o PrintOptions) IsDefault() bool {
-	return !o.Monochrome && !o.Color && o.Orientation == 0 && o.Quality == 0 && o.PaperID == 0 && o.Sides == OneSided && len(o.PageRanges) == 0 && len(o.Overrides) == 0
+	return !o.Monochrome && !o.Color && o.Orientation == 0 && o.Quality == 0 && o.PaperID == 0 && o.Resolution == (PrintResolution{}) && o.Sides == OneSided && len(o.PageRanges) == 0 && len(o.Overrides) == 0
+}
+
+// Valid reports whether the resolution is absent or a plausible DPI pair.
+func (r PrintResolution) Valid() bool {
+	if r == (PrintResolution{}) {
+		return true
+	}
+	return r.X > 0 && r.Y > 0 && r.X <= maxPrintDPI && r.Y <= maxPrintDPI
 }
 
 // RequiresColor forces the driver into color mode if any page needs color.

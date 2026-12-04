@@ -147,7 +147,14 @@ func (r *printJobRun) prepare() (mime string, copies int, options core.PrintOpti
 		return "", 0, options, goipp.StatusErrorAttributesOrValues
 	}
 	options.PaperID = selectedPaper(r.req, r.shared, r.printer)
-	if _, _, selectable := printQualities(r.shared, r.printer); !selectable && options.Quality == printQualityNormal {
+	if options.Resolution != (core.PrintResolution{}) {
+		if _, mapped := qualityResolution(r.shared, r.printer, options.Quality); !mapped {
+			_, defaultQuality, _ := printQualities(r.shared, r.printer)
+			if options.Quality == defaultQuality {
+				options.Quality = 0
+			}
+		}
+	} else if _, _, selectable := printQualities(r.shared, r.printer); !selectable && options.Quality == printQualityNormal {
 		options.Quality = 0
 	}
 	if !r.printer.SupportsColor() {

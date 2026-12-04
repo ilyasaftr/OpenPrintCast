@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/OpenPrinting/goipp"
+
+	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
 func TestMediaCollectionUsesWindowsDefault(t *testing.T) {
@@ -52,6 +54,82 @@ func TestPrinterReportsDriverMedia(t *testing.T) {
 	rsp := serveIPP(req, nil, testPrinter(), shared, "pc", 631)
 	if goipp.Status(rsp.Code) != goipp.StatusErrorAttributesOrValues {
 		t.Fatalf("unsupported borderless request status = %s", goipp.Status(rsp.Code))
+	}
+}
+
+func TestDriverQualityAndResolutionModesAreAdvertisedAndValidated(t *testing.T) {
+	shared := testShared()
+	spooler := &resolutionModeSpooler{mediaSpooler: &mediaSpooler{fakeSpooler: &fakeSpooler{}}}
+	shared.SetSpooler(spooler)
+	printer := testPrinter()
+	attrs := printerAttrsResponse(goipp.NewRequest(ipp11, goipp.OpGetPrinterAttributes, 1),
+		printer, shared, "pc", 631).Printer
+	if got := attrValues(t, attrs, "printer-resolution-default"); len(got) != 1 || got[0] != "720x720dpi" {
+		t.Fatalf("resolution default = %v", got)
+	}
+	if got := attrValues(t, attrs, "printer-resolution-supported"); !slices.Equal(got, []string{"720x720dpi", "180x180dpi"}) {
+		t.Fatalf("resolution support = %v", got)
+	}
+	if got := attrValues(t, attrs, "print-quality-supported"); !slices.Equal(got, []string{"3", "4", "5"}) {
+		t.Fatalf("quality support = %v", got)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		quality int
+		res     goipp.Resolution
+		want    goipp.Status
+	}{
+		{"draft at 180 dpi", 3, goipp.Resolution{Xres: 180, Yres: 180, Units: goipp.UnitsDpi}, goipp.StatusOk},
+		{"high at 720 dpi", 5, goipp.Resolution{Xres: 720, Yres: 720, Units: goipp.UnitsDpi}, goipp.StatusOk},
+		{"draft at 720 dpi", 3, goipp.Resolution{Xres: 720, Yres: 720, Units: goipp.UnitsDpi}, goipp.StatusErrorAttributesOrValues},
+		{"high at 180 dpi", 5, goipp.Resolution{Xres: 180, Yres: 180, Units: goipp.UnitsDpi}, goipp.StatusErrorAttributesOrValues},
+		{"unsupported resolution", 0, goipp.Resolution{Xres: 360, Yres: 360, Units: goipp.UnitsDpi}, goipp.StatusErrorAttributesOrValues},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := goipp.NewRequest(ipp11, goipp.OpValidateJob, 1)
+			req.Operation.Add(goipp.MakeAttr("ipp-attribute-fidelity", goipp.TagBoolean, goipp.Boolean(true)))
+			if tc.quality != 0 {
+				req.Job.Add(goipp.MakeAttr("print-quality", goipp.TagEnum, goipp.Integer(tc.quality)))
+			}
+			req.Job.Add(goipp.MakeAttr("printer-resolution", goipp.TagResolution, tc.res))
+			rsp := serveIPP(req, nil, printer, shared, "pc", 631)
+			if got := goipp.Status(rsp.Code); got != tc.want {
+				t.Fatalf("validation status = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPrinterResolutionFlowsIntoSpoolOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		quality int
+		want    int
+	}{
+		{"resolution selects its mapped quality", 0, 0},
+		{"matching explicit quality is retained", 3, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shared := testShared()
+			spooler := &resolutionModeSpooler{mediaSpooler: &mediaSpooler{fakeSpooler: &fakeSpooler{}}}
+			shared.SetSpooler(spooler)
+			req := goipp.NewRequest(ipp11, goipp.OpPrintJob, 1)
+			req.Operation.Add(goipp.MakeAttr("ipp-attribute-fidelity", goipp.TagBoolean, goipp.Boolean(true)))
+			if tc.quality != 0 {
+				req.Job.Add(goipp.MakeAttr("print-quality", goipp.TagEnum, goipp.Integer(tc.quality)))
+			}
+			req.Job.Add(goipp.MakeAttr("printer-resolution", goipp.TagResolution,
+				goipp.Resolution{Xres: 180, Yres: 180, Units: goipp.UnitsDpi}))
+			rsp := serveIPP(req, []byte("%PDF-1.4"), testPrinter(), shared, "pc", 631)
+			if goipp.Status(rsp.Code) != goipp.StatusOk {
+				t.Fatalf("print status = %s", goipp.Status(rsp.Code))
+			}
+			waitIPPJob(t, shared, responseJobID(t, rsp))
+			if got := spooler.lastOptions; got.Quality != tc.want || got.Resolution != (core.PrintResolution{X: 180, Y: 180}) {
+				t.Fatalf("spooled options = %+v", got)
+			}
+		})
 	}
 }
 

@@ -112,24 +112,48 @@ func checkOutputBin(_ jobOptionContext, attr goipp.Attribute) bool {
 	return len(attr.Values) != 1 || !isNameOrKeyword(attr.Values[0].T) || firstValue(attr) != valueAuto
 }
 
-// checkPrinterResolution accepts only the driver resolution, and rejects a
-// non-default print-quality that the driver ties to it.
+// checkPrinterResolution accepts only a resolution the driver validates.
 func checkPrinterResolution(c jobOptionContext, attr goipp.Attribute) bool {
-	resolution := opAttrString(mediaAttrs(c.shared, c.printer), "printer-resolution-supported")
-	if len(attr.Values) != 1 || attr.Values[0].T != goipp.TagResolution || resolution == "" || firstValue(attr) != resolution {
+	if !hasSingleValue(attr, goipp.TagResolution) {
+		return true
+	}
+	value, ok := attr.Values[0].V.(goipp.Resolution)
+	if !ok || value.Units != goipp.UnitsDpi {
+		return true
+	}
+	requestedResolution := core.PrintResolution{X: value.Xres, Y: value.Yres}
+	if !requestedResolution.Valid() || requestedResolution.X == 0 || requestedResolution.Y == 0 {
+		return true
+	}
+	supported := findAttr(mediaAttrs(c.shared, c.printer), "printer-resolution-supported")
+	if supported == nil {
+		return true
+	}
+	found := false
+	for _, candidate := range supported.Values {
+		resolution, ok := candidate.V.(goipp.Resolution)
+		if candidate.T == goipp.TagResolution && ok && resolution.Units == goipp.UnitsDpi &&
+			resolution.Xres == requestedResolution.X && resolution.Yres == requestedResolution.Y {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return true
 	}
 	quality := opAttrString(c.req.Job, "print-quality")
 	if quality == "" {
 		return false
 	}
-	provider, ok := capabilitySource(c.shared, c.printer).(printQualityProvider)
-	if !ok {
-		return false
+	qualities, def, _ := printQualities(c.shared, c.printer)
+	requestedQuality, err := strconv.Atoi(quality)
+	if err != nil || !slices.Contains(qualities, requestedQuality) {
+		return true
 	}
-	supported, def, known := provider.PrintQualities(c.printer.WindowsName)
-	requested, err := strconv.Atoi(quality)
-	return known && err == nil && slices.Contains(supported, requested) && requested != def
+	if expected, mapped := qualityResolution(c.shared, c.printer, requestedQuality); mapped {
+		return expected != requestedResolution
+	}
+	return requestedQuality != def
 }
 
 func checkPrintQuality(c jobOptionContext, attr goipp.Attribute) bool {

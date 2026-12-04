@@ -48,6 +48,14 @@ type printQualityProvider interface {
 	PrintQualities(printer string) (supported []int, def int, ok bool)
 }
 
+type printResolutionProvider interface {
+	SupportedResolutions(printer string) []core.PrintResolution
+}
+
+type printQualityResolutionProvider interface {
+	ResolutionForQuality(printer string, quality int) (core.PrintResolution, bool)
+}
+
 type duplexProvider interface {
 	DuplexSupported(printer string) bool
 }
@@ -136,4 +144,26 @@ func printQualities(shared *SharedState, printer core.PrinterInfo) (supported []
 		}
 	}
 	return []int{printQualityNormal}, printQualityNormal, false
+}
+
+func supportedResolutions(shared *SharedState, printer core.PrinterInfo) []core.PrintResolution {
+	if shared == nil {
+		return nil
+	}
+	provider, ok := capabilitySource(shared, printer).(printResolutionProvider)
+	if !ok {
+		return nil
+	}
+	return provider.SupportedResolutions(printer.WindowsName)
+}
+
+func qualityResolution(shared *SharedState, printer core.PrinterInfo, quality int) (core.PrintResolution, bool) {
+	if shared == nil {
+		return core.PrintResolution{}, false
+	}
+	provider, ok := capabilitySource(shared, printer).(printQualityResolutionProvider)
+	if !ok {
+		return core.PrintResolution{}, false
+	}
+	return provider.ResolutionForQuality(printer.WindowsName, quality)
 }

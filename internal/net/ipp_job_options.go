@@ -43,6 +43,7 @@ var jobOptionParsers = map[string]jobOptionParser{
 	"print-color-mode":      parseColorMode,
 	"sides":                 parseSides,
 	"orientation-requested": parseOrientation,
+	"printer-resolution":    parsePrinterResolution,
 	"print-quality":         parseQuality,
 	"overrides":             parseOverrides,
 }
@@ -124,6 +125,18 @@ func parseQuality(attr goipp.Attribute, opts *core.PrintOptions) bool {
 	}
 	opts.Quality = int(quality)
 	return true
+}
+
+func parsePrinterResolution(attr goipp.Attribute, opts *core.PrintOptions) bool {
+	if !hasSingleValue(attr, goipp.TagResolution) {
+		return false
+	}
+	resolution, ok := attr.Values[0].V.(goipp.Resolution)
+	if !ok || resolution.Units != goipp.UnitsDpi {
+		return false
+	}
+	opts.Resolution = core.PrintResolution{X: resolution.Xres, Y: resolution.Yres}
+	return opts.Resolution.Valid() && opts.Resolution.X > 0 && opts.Resolution.Y > 0
 }
 
 func parseOverrides(attr goipp.Attribute, opts *core.PrintOptions) bool {

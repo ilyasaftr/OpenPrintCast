@@ -30,6 +30,12 @@ func platformSupportsDuplex(printer string) bool { return false }
 
 func platformPrintQualities(printer string) ([]int, int, bool) { return nil, 0, false }
 
+func platformSupportedResolutions(printer string) []core.PrintResolution { return nil }
+
+func platformResolutionForQuality(printer string, quality int) (core.PrintResolution, bool) {
+	return core.PrintResolution{}, false
+}
+
 func platformIdentifyPrinter(printer string) error {
 	return UnsupportedError("printer identification requires Windows")
 }

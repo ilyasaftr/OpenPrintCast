@@ -37,6 +37,8 @@ type fakeSpooler struct {
 
 type mediaSpooler struct{ *fakeSpooler }
 
+type resolutionModeSpooler struct{ *mediaSpooler }
+
 // duplexSpooler is a driver that reports and accepts duplex printing.
 type duplexSpooler struct{ *mediaSpooler }
 
@@ -56,6 +58,29 @@ func (f *mediaSpooler) SupportedMedia(string) []core.MediaSize {
 	return []core.MediaSize{
 		{Width: 21000, Height: 29700, PaperID: 9},
 		{Width: 21590, Height: 27940, PaperID: 1, Left: 200, Right: 200, Top: 250, Bottom: 250, MarginsKnown: true},
+	}
+}
+
+func (f *resolutionModeSpooler) DefaultMediaDetails(string) (core.MediaDetails, bool) {
+	return core.MediaDetails{Width: 21000, Height: 29700, DPIX: 720, DPIY: 720}, true
+}
+
+func (f *resolutionModeSpooler) SupportedResolutions(string) []core.PrintResolution {
+	return []core.PrintResolution{{X: 180, Y: 180}, {X: 720, Y: 720}}
+}
+
+func (f *resolutionModeSpooler) PrintQualities(string) ([]int, int, bool) {
+	return []int{3, 4, 5}, 4, true
+}
+
+func (f *resolutionModeSpooler) ResolutionForQuality(_ string, quality int) (core.PrintResolution, bool) {
+	switch quality {
+	case 3:
+		return core.PrintResolution{X: 180, Y: 180}, true
+	case 4, 5:
+		return core.PrintResolution{X: 720, Y: 720}, true
+	default:
+		return core.PrintResolution{}, false
 	}
 }
 
