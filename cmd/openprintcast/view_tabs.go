@@ -64,6 +64,8 @@ func appTabs(c *ui.Context, selected *int, items []tabItem) {
 // full text color, semibold and underlined in the accent.
 func appTab(c *ui.Context, tab ui.Element, item tabItem, chosen bool) {
 	t := c.Theme()
+	item.label = localize(c.Locale(), item.label)
+	item.badgeName = localizedBadgeName(c.Locale(), item.badgeName)
 	tab.Padding(tabPaddingV, tabPaddingH).FocusRing(false).Label(tabAccessibleName(item)).Gap(tabBadgeGap)
 	switch {
 	case chosen:
@@ -83,7 +85,7 @@ func appTab(c *ui.Context, tab ui.Element, item tabItem, chosen bool) {
 		}
 	})
 	tab.Children(func() {
-		ui.Text(c, item.label).SingleLine()
+		translatedText(c, item.label).SingleLine()
 		if item.badge > 0 {
 			countBadge(c, item.badge)
 		}

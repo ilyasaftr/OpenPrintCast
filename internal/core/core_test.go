@@ -10,7 +10,7 @@ import (
 
 func TestConfigDefaults(t *testing.T) {
 	cfg := DefaultConfig()
-	if cfg.MaxRenderDPI != 300 || cfg.ReversePageOrder || cfg.AutoRotateToFit || !cfg.NotifyOnFailure {
+	if cfg.MaxRenderDPI != 300 || cfg.ReversePageOrder || cfg.AutoRotateToFit || !cfg.NotifyOnFailure || cfg.Language != "system" {
 		t.Fatalf("bad defaults: %+v", cfg)
 	}
 }
@@ -26,7 +26,7 @@ func TestClampRenderDPI(t *testing.T) {
 func TestConfigRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
-	want := AppConfig{MaxRenderDPI: 600, ReversePageOrder: true,
+	want := AppConfig{MaxRenderDPI: 600, ReversePageOrder: true, Language: "es",
 		ShowVirtualPrinters: true, FolderEnabled: true, FolderPath: dir}
 	if err := want.SaveConfig(path); err != nil {
 		t.Fatal(err)

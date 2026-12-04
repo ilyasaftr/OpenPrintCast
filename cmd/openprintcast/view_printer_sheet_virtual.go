@@ -39,20 +39,20 @@ func (a *bridgeApp) sheetVirtual(c *ui.Context, p *core.PrinterInfo) {
 	overridden := a.draftVirtual != p.DetectedVirtual
 	ui.Row(c).Gap(rowGap).AlignItems(ui.Start).Children(func() {
 		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, "Virtual printer")
-			captionText(c, virtualCaption(overridden, p.VirtualReason), c.Theme().TextMuted)
+			translatedText(c, "Virtual printer")
+			captionText(c, localizedVirtualCaption(c.Locale(), overridden, p.VirtualReason), c.Theme().TextMuted)
 			if overridden {
 				a.useAutomaticDetectionButton(c, p)
 			}
 		})
-		ui.Switch(c.Key("treat-as-virtual"), &a.draftVirtual).Label("Treat " + p.WindowsName + " as a virtual printer")
+		ui.Switch(c.Key("treat-as-virtual"), &a.draftVirtual).Label(localizeFormat(c.Locale(), "Treat %s as a virtual printer", p.WindowsName))
 	})
 }
 
 // useAutomaticDetectionButton resets the draft to the detected value.
 func (a *bridgeApp) useAutomaticDetectionButton(c *ui.Context, p *core.PrinterInfo) {
 	ui.Toolbar(c, func() {
-		if ui.Button(c, "Use Automatic Detection").TextColor(accentForeground(c.Theme())).Clicked() {
+		if ui.Button(c, localize(c.Locale(), "Use Automatic Detection")).TextColor(accentForeground(c.Theme())).Clicked() {
 			a.draftVirtual = p.DetectedVirtual
 		}
 	}).Shrink(0).MarginStart(-automaticButtonInset)

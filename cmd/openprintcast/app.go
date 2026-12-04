@@ -53,6 +53,7 @@ type bridgeApp struct {
 	canceler jobCanceler
 	store    configStore
 	cfg      core.AppConfig
+	locale   *localeState
 	backend  winspool.Backend
 
 	// printerStatus caches live printer conditions for the view; the
@@ -141,6 +142,8 @@ type bridgeApp struct {
 func newBridgeApp(logs logControl) *bridgeApp {
 	store := newFileConfigStore()
 	cfg := store.Load()
+	cfg.Language = normalizeLanguage(cfg.Language)
+	mygo.App.SetLocale(localeTag(cfg.Language))
 	applyLoggingConfig(logs, cfg)
 
 	host := bridgenet.HostLabel()
@@ -164,6 +167,7 @@ func newBridgeApp(logs logControl) *bridgeApp {
 		canceler:         shared,
 		store:            store,
 		cfg:              cfg,
+		locale:           newLocaleState(localeTag(cfg.Language)),
 		backend:          backend,
 		host:             host,
 		logs:             logs,
@@ -172,9 +176,11 @@ func newBridgeApp(logs logControl) *bridgeApp {
 		jobHistory:       history,
 	}
 	app.notifyHealth = &notificationHealth{}
-	app.closeHint = trayHint{notifier: systemNotifier{onClick: app.show, health: app.notifyHealth}}
+	app.closeHint = trayHint{notifier: systemNotifier{onClick: app.show, health: app.notifyHealth}, locale: app.locale.Locale}
 	app.update = newUpdateService(app, resolveUpdateSetup(version, updateFeedURL, os.Getenv))
-	app.announcer = newJobFailureAnnouncer(systemNotifier{onClick: app.showJobs, health: app.notifyHealth}, shared, shared, cfg.NotifyOnFailure)
+	app.announcer = newJobFailureAnnouncer(
+		systemNotifier{onClick: app.showJobs, health: app.notifyHealth}, shared, shared, cfg.NotifyOnFailure, app.locale.Locale,
+	)
 	shared.Jobs.Observe(app.announcer.OnJob)
 	tally := &failureTally{changed: app.invalidateFromBackground}
 	app.failures = tally

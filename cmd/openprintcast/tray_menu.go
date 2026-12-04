@@ -39,14 +39,18 @@ type trayActions interface {
 // trayItems builds the menu items for m; clicks go to act. It is pure so
 // the menu can be inspected without an app or a tray.
 func trayItems(m trayModel, act trayActions) []*mygo.MenuItem {
+	return trayItemsLocalized("", m, act)
+}
+
+func trayItemsLocalized(locale string, m trayModel, act trayActions) []*mygo.MenuItem {
 	return []*mygo.MenuItem{
-		{Label: trayOpenLabel, Click: func(*mygo.MenuItem, *mygo.Window) { act.show() }},
-		pauseItem(m.paused, act),
+		{Label: localizeFormat(locale, "Open %s", appTitle), Click: func(*mygo.MenuItem, *mygo.Window) { act.show() }},
+		pauseItemLocalized(locale, m.paused, act),
 		mygo.Separator(),
-		{Label: trayPrintersLabel, Submenu: printerItems(m.printers, act)},
+		{Label: localize(locale, trayPrintersLabel), Submenu: printerItemsLocalized(locale, m.printers, act)},
 		mygo.Separator(),
-		{Label: trayUpdatesLabel, Click: func(*mygo.MenuItem, *mygo.Window) { act.checkForUpdates() }},
-		{Label: trayOpenLogLabel, Click: func(*mygo.MenuItem, *mygo.Window) { act.openLog() }},
+		{Label: localize(locale, trayUpdatesLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.checkForUpdates() }},
+		{Label: localize(locale, trayOpenLogLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.openLog() }},
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
 	}
@@ -56,12 +60,16 @@ func trayItems(m trayModel, act trayActions) []*mygo.MenuItem {
 // state and has no checkmark: HIG menus say a toggling item shows one or
 // the other, never both.
 func pauseItem(paused bool, act trayActions) *mygo.MenuItem {
+	return pauseItemLocalized("", paused, act)
+}
+
+func pauseItemLocalized(locale string, paused bool, act trayActions) *mygo.MenuItem {
 	label := trayPauseLabel
 	if paused {
 		label = trayResumeLabel
 	}
 	return &mygo.MenuItem{
-		Label: label,
+		Label: localize(locale, label),
 		Click: func(*mygo.MenuItem, *mygo.Window) { act.togglePaused() },
 	}
 }
@@ -69,8 +77,12 @@ func pauseItem(paused bool, act trayActions) *mygo.MenuItem {
 // printerItems is one sharing checkbox per printer, or a disabled
 // placeholder when there are none.
 func printerItems(printers []trayPrinter, act trayActions) []*mygo.MenuItem {
+	return printerItemsLocalized("", printers, act)
+}
+
+func printerItemsLocalized(locale string, printers []trayPrinter, act trayActions) []*mygo.MenuItem {
 	if len(printers) == 0 {
-		return []*mygo.MenuItem{{Label: trayNoPrinters, Disabled: true}}
+		return []*mygo.MenuItem{{Label: localize(locale, trayNoPrinters), Disabled: true}}
 	}
 	items := make([]*mygo.MenuItem, 0, len(printers))
 	for _, p := range printers {
@@ -105,5 +117,5 @@ func (a *bridgeApp) trayModel() trayModel {
 // trayMenu builds the menu for the current state. mygo menus are
 // snapshots, so syncTray swaps in a fresh one whenever sharing changes.
 func (a *bridgeApp) trayMenu() *mygo.Menu {
-	return mygo.NewMenu(trayItems(a.trayModel(), a))
+	return mygo.NewMenu(trayItemsLocalized(a.currentLocale(), a.trayModel(), a))
 }

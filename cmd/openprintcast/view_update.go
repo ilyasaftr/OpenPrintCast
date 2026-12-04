@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -46,14 +45,14 @@ func (a *bridgeApp) updatesGroup(c *ui.Context) {
 		func() { a.softwareUpdateRow(c, status) },
 		func() {
 			settingRow(c, autoUpdateLabel, autoUpdateDetail, func() {
-				if ui.Switch(c, &a.cfg.AutoUpdateCheck).Label(autoUpdateLabel).Changed() {
+				if ui.Switch(c, &a.cfg.AutoUpdateCheck).Label(localize(c.Locale(), autoUpdateLabel)).Changed() {
 					a.autoUpdateCheckChanged()
 				}
 			})
 		},
 		func() {
 			settingRow(c, includeBetaLabel, includeBetaDetail, func() {
-				if ui.Switch(c, &a.cfg.UpdateBeta).Label(includeBetaLabel).Changed() {
+				if ui.Switch(c, &a.cfg.UpdateBeta).Label(localize(c.Locale(), includeBetaLabel)).Changed() {
 					a.updateBetaChanged()
 				}
 			})
@@ -67,7 +66,7 @@ func (a *bridgeApp) updatesGroup(c *ui.Context) {
 func (a *bridgeApp) updateTick(c *ui.Context) {
 	tick := a.updates().Tick(c.Now())
 	if tick.Announcement != "" {
-		c.Announce(tick.Announcement)
+		c.Announce(localizedUpdateText(c.Locale(), tick.Announcement))
 	}
 	if tick.Wake > 0 {
 		c.After(tick.Wake)
@@ -91,14 +90,14 @@ func (a *bridgeApp) updateDetails(c *ui.Context, status updateStatus) {
 	if status.Phase == updateFailed {
 		color = t.Danger
 	}
-	text := updateStatusLine(status, a.currentTime(), newCLDRDates(c.Locale(), c.Region()))
+	text := localizedUpdateText(c.Locale(), updateStatusLine(status, a.currentTime(), newCLDRDates(c.Locale(), c.Region())))
 	ui.Row(c).Gap(statusCellGap).Children(func() {
 		if status.Phase == updateFailed {
 			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(color).Shrink(0)
 		}
-		captionText(c, text, color).Shrink(1).MinWidth(0)
+		translatedText(c, text).TextColor(color).Shrink(1).MinWidth(0)
 	})
-	captionText(c, fmt.Sprintf(currentVersionFormat, version), t.TextMuted).SingleLine()
+	captionText(c, localizeFormat(c.Locale(), currentVersionFormat, version), t.TextMuted).SingleLine()
 }
 
 // updateStatusLine is the status sentence, followed by when the last check
@@ -132,7 +131,7 @@ func (a *bridgeApp) updateControls(c *ui.Context, status updateStatus) {
 
 // downloadButton opens the release page of the update on offer.
 func (a *bridgeApp) downloadButton(c *ui.Context, status updateStatus) {
-	if ui.PrimaryButton(c, downloadLabel).Tooltip(downloadTip).Clicked() {
+	if ui.PrimaryButton(c, localize(c.Locale(), downloadLabel)).Tooltip(localize(c.Locale(), downloadTip)).Clicked() {
 		a.openDownload(c, status.Release.URL)
 	}
 }
@@ -141,7 +140,7 @@ func (a *bridgeApp) downloadButton(c *ui.Context, status updateStatus) {
 func (a *bridgeApp) skipButton(c *ui.Context) {
 	clicked := false
 	ui.Toolbar(c, func() {
-		clicked = ui.Button(c, skipLabel).Tooltip(skipTip).Clicked()
+		clicked = ui.Button(c, localize(c.Locale(), skipLabel)).Tooltip(localize(c.Locale(), skipTip)).Clicked()
 	}).Shrink(0)
 	if clicked {
 		a.updates().Skip()
@@ -163,11 +162,12 @@ func (a *bridgeApp) checkNowButton(c *ui.Context, status updateStatus) {
 	case reason != "":
 		tip = reason
 	}
+	label, name, tip = localize(c.Locale(), label), localize(c.Locale(), name), localize(c.Locale(), tip)
 	button := ui.Button(c, "").Label(name).Tooltip(tip).Width(checkNowWidth).Busy(busy).AccessDisabled(busy || reason != "").Children(func() {
 		if busy {
 			ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(name)
 		}
-		ui.Text(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy || reason != ""))
+		translatedText(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy || reason != ""))
 	})
 	if button.Clicked() && status.Checkable() {
 		a.updates().CheckNow(c.Now())

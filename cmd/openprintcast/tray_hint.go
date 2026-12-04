@@ -14,6 +14,7 @@ const (
 type trayHint struct {
 	notifier notifier
 	shown    bool
+	locale   func() string
 }
 
 // OnWindowHidden is called when the close button hid the window. The hint
@@ -23,5 +24,11 @@ func (h *trayHint) OnWindowHidden(trayAvailable bool) {
 		return
 	}
 	h.shown = true
-	h.notifier.Notify(userNotice{ID: trayHintID, Title: trayHintTitle, Body: trayHintBody})
+	locale := "en"
+	if h.locale != nil {
+		locale = h.locale()
+	}
+	h.notifier.Notify(userNotice{
+		ID: trayHintID, Title: localize(locale, trayHintTitle), Body: localize(locale, trayHintBody),
+	})
 }

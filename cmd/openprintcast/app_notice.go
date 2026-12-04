@@ -45,6 +45,11 @@ func (q *noticeQueue) Drain() []ui.Toast {
 // showNotices shows the queued toasts; the view calls it once per frame.
 func (a *bridgeApp) showNotices(c *ui.Context) {
 	for _, t := range a.notices.Drain() {
+		t.Title = localize(c.Locale(), t.Title)
+		if t.Description != "" {
+			t.Description = localizedNetworkBanner(c.Locale(), networkBanner{Body: t.Description}).Body
+		}
+		t.Action = localize(c.Locale(), t.Action)
 		c.AddToast(t)
 	}
 }

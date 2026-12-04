@@ -59,7 +59,7 @@ func (a *bridgeApp) viewPrinters(c *ui.Context) {
 	a.viewNetworkBanner(c)
 	ui.Scroll(c).Grow(1).Gap(controlGap).Children(func() {
 		a.printerGroup(c)
-		groupFooter(c, connectionLine(a.host, a.lanIP(), bridgenet.DefaultPort), t.TextMuted)
+		groupFooter(c, localizedConnectionLine(c.Locale(), a.host, a.lanIP(), bridgenet.DefaultPort), t.TextMuted)
 		groupSpacer(c)
 		groupHeader(c, "Destinations", nil)
 		a.folderGroup(c)
@@ -74,10 +74,10 @@ func (a *bridgeApp) printersToolbar(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyF) {
 		a.printerSearch.SelectAll()
 	}
-	ui.SearchField(c.Key("printer-search"), &a.printerQuery).Placeholder(searchPlaceholder).Label("Find a printer").
-		Tooltip(searchTip).KeyShortcuts(ui.Cmd, ui.KeyF).Bind(&a.printerSearch).Grow(1)
-	if ui.Checkbox(c.Key("show-virtual-printers"), &a.cfg.ShowVirtualPrinters, "Show virtual printers").MinHeight(minControlHeight).
-		Tooltip("Include software printers such as Microsoft Print to PDF").Changed() {
+	ui.SearchField(c.Key("printer-search"), &a.printerQuery).Placeholder(localize(c.Locale(), searchPlaceholder)).Label(localize(c.Locale(), "Find a printer")).
+		Tooltip(localize(c.Locale(), searchTip)).KeyShortcuts(ui.Cmd, ui.KeyF).Bind(&a.printerSearch).Grow(1)
+	if ui.Checkbox(c.Key("show-virtual-printers"), &a.cfg.ShowVirtualPrinters, localize(c.Locale(), "Show virtual printers")).MinHeight(minControlHeight).
+		Tooltip(localize(c.Locale(), "Include software printers such as Microsoft Print to PDF")).Changed() {
 		a.syncTray()
 	}
 	a.scanButton(c, wide)
@@ -91,7 +91,7 @@ func (a *bridgeApp) printerGroup(c *ui.Context) {
 	groupHeader(c, "Printers", func() {
 		ui.Row(c).Gap(sectionGap).Children(func() {
 			a.scanStatusCaption(c)
-			captionText(c, sharedSummary(a.sharedListedCount(), visible), t.TextMuted).SingleLine().Shrink(0)
+			captionText(c, localizedSharedSummary(c.Locale(), a.sharedListedCount(), visible), t.TextMuted).SingleLine().Shrink(0)
 		})
 	})
 	var rows []func()
@@ -100,7 +100,7 @@ func (a *bridgeApp) printerGroup(c *ui.Context) {
 	}
 	if len(rows) == 0 {
 		msg := emptyPrintersMessage(visible)
-		rows = append(rows, func() { ui.Text(c, msg).TextColor(t.TextMuted).Padding(rowPaddingH) })
+		rows = append(rows, func() { translatedText(c, msg).TextColor(t.TextMuted).Padding(rowPaddingH) })
 	}
 	listGroup(c, rows...)
 }
@@ -156,14 +156,14 @@ func emptyPrintersMessage(visible int) string {
 // printerRow is one printer: tile, name and where it appears, an info
 // button for name and location, and the share switch at the trailing edge.
 func (a *bridgeApp) printerRow(c *ui.Context, p *core.PrinterInfo) {
-	detail, detailColor := a.printerDetail(c.Theme(), p)
+	detail, detailColor := a.printerDetail(c.Locale(), c.Theme(), p)
 	ui.Column(c.Key(p.WindowsName)).Children(func() {
 		listRowWithNote(c, func() { printerTile(c, p) }, func() { printerTitle(c, p) }, detail, detailColor, a.printerRowNote(c, p), func() {
 			a.printerStatusCell(c, p)
 			if infoButton(c, "Name and location for "+p.WindowsName, "Name and location") {
 				a.openPrinterSheet(p)
 			}
-			if ui.Switch(c, &p.Enabled).Label("Share " + p.WindowsName).Changed() {
+			if ui.Switch(c, &p.Enabled).Label(localize(c.Locale(), "Share ") + p.WindowsName).Changed() {
 				a.printersChanged()
 			}
 		})
@@ -185,9 +185,10 @@ func (a *bridgeApp) printerStatusCell(c *ui.Context, p *core.PrinterInfo) {
 	ui.Row(c).Gap(statusCellGap).Width(cellWidth).Shrink(0).Children(func() {
 		ui.Icon(c, conditionSymbol(view.icon)).FontSize(printerStatusIconSize).TextColor(levelColor(c.Theme(), view.level))
 		if wide {
-			ui.Text(c, view.label).SingleLine().MinWidth(0)
+			translatedText(c, view.label).SingleLine().MinWidth(0)
 		}
-	}).Label("Status of " + p.WindowsName + ": " + view.label).Tooltip(view.tip)
+	}).Label(localize(c.Locale(), "Status") + " of " + p.WindowsName + ": " + localize(c.Locale(), view.label)).
+		Tooltip(localize(c.Locale(), view.tip))
 }
 
 // printerTitle is the printer's Windows name, badged when it is virtual.
@@ -195,18 +196,18 @@ func printerTitle(c *ui.Context, p *core.PrinterInfo) {
 	ui.Row(c).Gap(controlGap).Children(func() {
 		ui.Text(c, p.WindowsName).Bold().SingleLine().MinWidth(0)
 		if p.IsVirtual {
-			ui.Badge(c, "Virtual").Tooltip("A software printer (for example PDF), not a physical one")
+			ui.Badge(c, localize(c.Locale(), "Virtual")).Tooltip(localize(c.Locale(), "A software printer (for example PDF), not a physical one"))
 		}
 	})
 }
 
 // printerDetail is the secondary line of a printer row and its color: how
 // the printer appears on devices, or a warning for a hidden shared one.
-func (a *bridgeApp) printerDetail(t *ui.Theme, p *core.PrinterInfo) (string, ui.Color) {
+func (a *bridgeApp) printerDetail(locale string, t *ui.Theme, p *core.PrinterInfo) (string, ui.Color) {
 	if p.IsVirtual && p.Enabled && !a.cfg.ShowVirtualPrinters {
-		return "Previously shared virtual printer; turn off sharing to hide it.", t.Warning
+		return localize(locale, "Previously shared virtual printer; turn off sharing to hide it."), t.Warning
 	}
-	detail := "Appears as “" + p.DisplayName() + "”"
+	detail := localizeFormat(locale, "Appears as “%s”", p.DisplayName())
 	if p.Location != "" {
 		detail += "  ·  " + p.Location
 	}
@@ -229,14 +230,14 @@ func (a *bridgeApp) folderGroup(c *ui.Context) {
 func (a *bridgeApp) folderSwitchRow(c *ui.Context) {
 	t := c.Theme()
 	_, available := a.folderPrinter()
-	detail, detailColor := "Save print jobs as PDF files on this PC.", t.TextMuted
+	detail, detailColor := localize(c.Locale(), "Save print jobs as PDF files on this PC."), t.TextMuted
 	if a.cfg.FolderEnabled && !available {
-		detail, detailColor = "Needs setup", t.Warning
+		detail, detailColor = localize(c.Locale(), "Needs setup"), t.Warning
 	}
 	listRow(c, func() { iconTile(c, folderIcon, tileOrange) },
-		func() { ui.Text(c, "Print to Folder").Bold().SingleLine() }, detail, detailColor, func() {
+		func() { translatedText(c, "Print to Folder").Bold().SingleLine() }, detail, detailColor, func() {
 			disabled := !a.cfg.FolderEnabled && !filepath.IsAbs(a.cfg.FolderPath)
-			if ui.Switch(c.Key("share-print-to-folder"), &a.cfg.FolderEnabled).Label("Share Print to Folder").Disabled(disabled).Changed() {
+			if ui.Switch(c.Key("share-print-to-folder"), &a.cfg.FolderEnabled).Label(localize(c.Locale(), "Share Print to Folder")).Disabled(disabled).Changed() {
 				a.folderSettingsChanged()
 			}
 		})
@@ -247,13 +248,13 @@ func (a *bridgeApp) folderSwitchRow(c *ui.Context) {
 func (a *bridgeApp) folderChooserRow(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Gap(rowGap).Padding(rowPaddingV, rowPaddingH, rowPaddingV, rowPaddingH+tileSize+rowGap).MinHeight(settingRowMinHeight).Children(func() {
-		ui.Text(c, "Folder").SingleLine()
+		translatedText(c, "Folder").SingleLine()
 		path := a.cfg.FolderPath
 		if path == "" {
-			path = "None selected"
+			path = localize(c.Locale(), "None selected")
 		}
 		ui.Text(c, path).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End)
-		if ui.Button(c, "Choose Folder…").Clicked() {
+		if ui.Button(c, localize(c.Locale(), "Choose Folder…")).Clicked() {
 			a.chooseFolder()
 		}
 	})

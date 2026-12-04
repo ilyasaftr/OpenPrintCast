@@ -53,7 +53,7 @@ func clearedMessage(removed int, err error) string {
 // while. Nothing to undo (no job was cleared) gets a plain toast.
 func (a *bridgeApp) clearFinishedWithUndo(c *ui.Context) {
 	cleared, err := a.clearFinishedJobs()
-	msg := clearedMessage(cleared.Len(), err)
+	msg := localizedJobToast(c.Locale(), clearedMessage(cleared.Len(), err))
 	if cleared.Len() == 0 {
 		c.Toast(msg)
 		return
@@ -93,10 +93,10 @@ func (u *clearUndo) Undo() {
 	}
 	if err := a.history().Restore(u.cleared.Entries()); err != nil {
 		componentLogger(componentHistory).Warn("could not restore job history", "err", err)
-		a.notices.PostError(restoredMessage(restored, err))
+		a.notices.PostError(localizedJobToast(a.currentLocale(), restoredMessage(restored, err)))
 		return
 	}
-	msg := restoredMessage(restored, nil)
+	msg := localizedJobToast(a.currentLocale(), restoredMessage(restored, nil))
 	a.notices.Post(ui.Toast{ID: msg, Title: msg})
 }
 

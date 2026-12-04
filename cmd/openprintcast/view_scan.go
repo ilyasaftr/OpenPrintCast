@@ -23,7 +23,7 @@ func (a *bridgeApp) scanTick(c *ui.Context) {
 	scan := a.scanState()
 	scan.Advance(c.Now())
 	if text := scan.TakeAnnouncement(); text != "" {
-		c.Announce(text)
+		c.Announce(localizedScanText(c.Locale(), text))
 	}
 	if wake := scan.NextWake(c.Now()); wake > 0 {
 		c.After(wake)
@@ -50,6 +50,7 @@ func (a *bridgeApp) scanButton(c *ui.Context, wide bool) {
 	if wide {
 		width = scanButtonWideWidth
 	}
+	label, tip, name = localize(c.Locale(), label), localize(c.Locale(), tip), localize(c.Locale(), name)
 	button := ui.Button(c, "").Label(name).Tooltip(tip).Width(width).Busy(busy).AccessDisabled(busy).
 		KeyShortcuts(0, ui.KeyF5).KeyShortcuts(ui.Cmd, ui.KeyR).Children(func() {
 		if busy {
@@ -58,7 +59,7 @@ func (a *bridgeApp) scanButton(c *ui.Context, wide bool) {
 			ui.Icon(c, refreshIcon).FontSize(scanIconSize)
 		}
 		if wide {
-			ui.Text(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy))
+			translatedText(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy))
 		}
 	})
 	if button.Clicked() || scanRequested(c) {
@@ -94,6 +95,6 @@ func (a *bridgeApp) scanStatusCaption(c *ui.Context) {
 		if status.Failed {
 			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(color)
 		}
-		captionText(c, status.Text, color).SingleLine()
+		translatedText(c, localizedScanText(c.Locale(), status.Text)).TextColor(color).SingleLine()
 	})
 }

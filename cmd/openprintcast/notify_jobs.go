@@ -33,12 +33,16 @@ type jobFailureAnnouncer struct {
 	printers printerNamer
 	paused   pausedChecker
 	enabled  atomic.Bool
+	locale   func() string
 }
 
 // newJobFailureAnnouncer builds an announcer that starts with the given
 // enabled state.
-func newJobFailureAnnouncer(n notifier, printers printerNamer, paused pausedChecker, enabled bool) *jobFailureAnnouncer {
-	a := &jobFailureAnnouncer{notifier: n, printers: printers, paused: paused}
+func newJobFailureAnnouncer(n notifier, printers printerNamer, paused pausedChecker, enabled bool, locale ...func() string) *jobFailureAnnouncer {
+	a := &jobFailureAnnouncer{notifier: n, printers: printers, paused: paused, locale: func() string { return "en" }}
+	if len(locale) > 0 && locale[0] != nil {
+		a.locale = locale[0]
+	}
 	a.enabled.Store(enabled)
 	return a
 }
@@ -52,13 +56,20 @@ func (a *jobFailureAnnouncer) OnJob(job core.JobEntry) {
 	if job.Status != core.JobFailed || !a.enabled.Load() || a.paused.IsPaused() {
 		return
 	}
-	a.notifier.Notify(userNotice{ID: jobFailureNoticeID, Title: jobFailureTitle, Body: a.failureBody(job)})
+	locale := a.locale()
+	a.notifier.Notify(userNotice{
+		ID:    jobFailureNoticeID,
+		Title: localize(locale, jobFailureTitle),
+		Body:  a.failureBody(locale, job),
+	})
 }
 
 // failureBody reads "<document> on <printer>: <reason>".
-func (a *jobFailureAnnouncer) failureBody(job core.JobEntry) string {
-	return orDefault(job.Filename, unnamedDocument) + " on " + a.printerLabel(job.PrinterID) + ": " +
-		orDefault(job.Reason, unknownFailureCause)
+func (a *jobFailureAnnouncer) failureBody(locale string, job core.JobEntry) string {
+	return localizeFormat(locale, "%s on %s: %s",
+		orDefault(job.Filename, localize(locale, unnamedDocument)),
+		a.printerLabel(job.PrinterID),
+		orDefault(job.Reason, localize(locale, unknownFailureCause)))
 }
 
 // printerLabel is the printer's display name, or the raw id when unknown.

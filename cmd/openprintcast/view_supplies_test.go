@@ -60,6 +60,7 @@ func TestSheetSupplyLevelsTab(t *testing.T) {
 	app := newTestApp(t)
 	app.backend = deviceBackend{}
 	tt := ui.NewTester(app.view, 860, 720)
+	tt.SetLocale("en")
 	if err := tt.Click("Name and location for EPSON L3210 Series"); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,10 @@ func TestSheetSupplyLevelsTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	for _, want := range []string{"34% full", "Serial number: X2NZ461391", "Firmware: RF11I5", "Pages printed: 13956"} {
+	for _, want := range []string{
+		"34% full", "Serial number: X2NZ461391", "Firmware: RF11I5",
+		localizeFormat("en", "Pages printed: %d", 13956),
+	} {
 		if !tt.HasText(want) {
 			t.Errorf("supply tab missing %q", want)
 		}

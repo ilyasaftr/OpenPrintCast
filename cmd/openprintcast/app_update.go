@@ -38,6 +38,7 @@ func newUpdateService(app *bridgeApp, setup updateSetup) updateService {
 		phase:    setup.phase,
 		settings: appUpdateSettings{app: app},
 		notifier: systemNotifier{onClick: app.showSettings, health: app.notifyHealth},
+		locale:   app.locale.Locale,
 		run:      runOffUIThread,
 		now:      time.Now,
 		after:    mainThreadAfter,
@@ -99,7 +100,7 @@ func (a *bridgeApp) openDownload(c *ui.Context, url string) {
 	}
 	if err := open(url); err != nil {
 		componentLogger(componentUpdate).Error("open download page failed", "err", err)
-		c.Toast(downloadFailedText)
+		c.Toast(localize(c.Locale(), downloadFailedText))
 	}
 }
 

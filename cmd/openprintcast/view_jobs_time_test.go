@@ -51,8 +51,8 @@ func receivedLabels(r reader, layouts timeLayouts) []string {
 func TestReceivedColumnShowsEveryTierWithItsFullTimeAsDescription(t *testing.T) {
 	for _, r := range []reader{readerEN24, readerENUS, readerID, readerDE, readerJA} {
 		_, tt := newReceivedApp(t, r)
-		if !tt.HasText("Received") || tt.HasText("Time") {
-			t.Errorf("%s: the column must be headed Received: %q", r.name, tt.Texts())
+		if want := localize(r.language, "Received"); !tt.HasText(want) || tt.HasText("Time") {
+			t.Errorf("%s: the column must be headed %q: %q", r.name, want, tt.Texts())
 		}
 		described := map[string]string{}
 		for _, a := range tt.AccessAll() {

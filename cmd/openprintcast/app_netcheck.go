@@ -262,7 +262,7 @@ func (a *bridgeApp) finishFirewallFix(err error, silent bool) {
 	default:
 		log.Error("firewall update failed", "err", err, "silent", silent)
 		if !silent {
-			a.notices.PostError(fixFailedText + firstLine(err.Error()))
+			a.notices.PostError(localizeFormat(a.currentLocale(), "Couldn't update the firewall: %s", firstLine(err.Error())))
 		}
 	}
 	a.invalidateWindow()
@@ -284,7 +284,7 @@ func (a *bridgeApp) openNetworkSettings(c *ui.Context) {
 	}
 	if err := open(networkSettingsURI); err != nil {
 		componentLogger(componentApp).Error("open network settings failed", "err", err)
-		c.Toast(networkSettingsText)
+		c.Toast(localize(c.Locale(), networkSettingsText))
 	}
 }
 
@@ -295,7 +295,7 @@ func (a *bridgeApp) copyDiagnostics(c *ui.Context) {
 		clip = mygo.Clipboard
 	}
 	clip.WriteText(a.diagnostics())
-	c.Toast(diagnosticsCopiedMsg)
+	c.Toast(localize(c.Locale(), diagnosticsCopiedMsg))
 }
 
 // diagnostics is the text of Copy Diagnostics and of the banner's Details.

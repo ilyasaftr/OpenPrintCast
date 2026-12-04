@@ -93,7 +93,7 @@ func (a *bridgeApp) syncTray() {
 		return
 	}
 	text, _ := a.status()
-	a.tray.SetToolTip(appTitle + " — " + text)
+	a.tray.SetToolTip(appTitle + " — " + localizedStatus(a.currentLocale(), text))
 	a.tray.SetMenu(a.trayMenu())
 }
 

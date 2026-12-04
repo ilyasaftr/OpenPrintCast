@@ -51,6 +51,8 @@ func (a *bridgeApp) startup() startupItem {
 // item's state, creates the tray and opens the window unless this was a
 // background launch at login.
 func (a *bridgeApp) onReady() {
+	a.locale.Set(mygo.App.Locale())
+	mygo.App.OnLocaleChanged(a.locale.Set)
 	a.openAtLogin = a.startup().Enabled()
 	a.notifyHealth.ProbeSupport(mygo.NotificationsSupported)
 	a.setupTray()
@@ -70,6 +72,6 @@ func (a *bridgeApp) openAtLoginChanged(c *ui.Context) {
 	if err := a.startup().SetEnabled(enabled); err != nil {
 		a.openAtLogin = !enabled
 		componentLogger(componentApp).Warn("set open at login failed", "enabled", enabled, "err", err)
-		c.Toast(startWithWindowsFailed)
+		c.Toast(localize(c.Locale(), startWithWindowsFailed))
 	}
 }

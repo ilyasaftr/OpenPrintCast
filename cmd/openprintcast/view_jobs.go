@@ -71,10 +71,10 @@ func (a *bridgeApp) viewJobs(c *ui.Context) {
 // jobsToolbar holds the page caption and the Clear Finished action.
 func (a *bridgeApp) jobsToolbar(c *ui.Context, jobs []core.JobEntry) {
 	ui.Row(c).Gap(controlGap).Children(func() {
-		ui.Text(c, "Latest jobs from your devices, newest first.").TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
-		if ui.Button(c, "").Label("Clear Finished").Tooltip(clearFinishedTip).Disabled(!hasFinishedJobs(jobs)).Children(func() {
+		translatedText(c, "Latest jobs from your devices, newest first.").TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
+		if ui.Button(c, "").Label(localize(c.Locale(), "Clear Finished")).Tooltip(localize(c.Locale(), clearFinishedTip)).Disabled(!hasFinishedJobs(jobs)).Children(func() {
 			ui.Icon(c, trashIcon).FontSize(clearFinishedIconSize)
-			ui.Text(c, "Clear Finished").SingleLine()
+			translatedText(c, "Clear Finished").SingleLine()
 		}).Clicked() {
 			a.clearFinishedWithUndo(c)
 		}
@@ -86,7 +86,7 @@ func (a *bridgeApp) jobsToolbar(c *ui.Context, jobs []core.JobEntry) {
 func (a *bridgeApp) jobsEmptyState(c *ui.Context) {
 	emptyState(c, printerIcon, "No Print Jobs",
 		"When someone prints to a shared printer from an iPhone, iPad, Mac or Android device, the job shows up here.", func() {
-			if ui.Button(c, "Show Printers").Clicked() {
+			if ui.Button(c, localize(c.Locale(), "Show Printers")).Clicked() {
 				a.tab = tabPrinters
 			}
 		})
@@ -97,6 +97,9 @@ func (a *bridgeApp) jobsTable(c *ui.Context, jobs []core.JobEntry) {
 	t := c.Theme()
 	width, _ := c.Size()
 	cols := jobColumns(width)
+	for i := range cols {
+		cols[i].Title = localize(c.Locale(), cols[i].Title)
+	}
 	compact := width < wideJobsWidth
 	times := jobTimes{now: a.currentTime(), dates: newCLDRDates(c.Locale(), c.Region()), layouts: fullTimeLayouts}
 	a.jobsList.RowHeight = jobsRowHeight
@@ -139,19 +142,23 @@ func jobColumns(width float32) []ui.TableColumn {
 // is the narrow layout, which has no Details column.
 func (a *bridgeApp) jobCell(c *ui.Context, job core.JobEntry, column string, compact bool, times jobTimes) {
 	switch column {
-	case colReceived:
+	case localize(c.Locale(), colReceived):
 		fullTextOf(ui.Text(c, times.label(job.CreatedAt)), times.detail(job.CreatedAt))
-	case colDocument:
+	case localize(c.Locale(), colDocument):
 		fullText(c, jobDocument(job.Filename))
-	case colUser:
+	case localize(c.Locale(), colUser):
 		fullText(c, job.User)
-	case colPrinter:
-		fullText(c, printerLabel(a.printers, job.PrinterID))
-	case colPages:
-		ui.Text(c, jobPages(job.Pages)).SingleLine()
-	case colStatus:
+	case localize(c.Locale(), colPrinter):
+		label := printerLabel(a.printers, job.PrinterID)
+		if job.PrinterID == folderPrinterID {
+			label = localize(c.Locale(), label)
+		}
+		fullText(c, label)
+	case localize(c.Locale(), colPages):
+		translatedText(c, jobPages(job.Pages)).SingleLine()
+	case localize(c.Locale(), colStatus):
 		a.jobStatusCell(c, job, compact)
-	case colDetails:
+	case localize(c.Locale(), colDetails):
 		jobDetailsCell(c, job.Reason)
 	}
 }
@@ -182,7 +189,7 @@ func (a *bridgeApp) jobStatusCell(c *ui.Context, job core.JobEntry, compact bool
 		ui.Row(c).Gap(statusCellGap).Children(func() {
 			jobStatusLabel(c, job, !inline)
 			if jobInFlight(job.Status) && iconButton(c, closeIcon, "Cancel job "+jobDocument(job.Filename), "Cancel this job") {
-				c.Toast(a.cancelJob(job))
+				c.Toast(localizedJobToast(c.Locale(), a.cancelJob(job)))
 			}
 		})
 		if inline {
@@ -199,7 +206,7 @@ func jobStatusLabel(c *ui.Context, job core.JobEntry, tip bool) {
 	label, _ := jobStatus(job.Status)
 	row := ui.Row(c).Gap(statusCellGap).Shrink(0).Children(func() {
 		ui.Icon(c, jobStatusIcon(job.Status)).FontSize(jobStatusIconSize).TextColor(statusColor(c.Theme(), job.Status))
-		ui.Text(c, label).SingleLine()
+		translatedText(c, label).SingleLine()
 	})
 	if tip && job.Reason != "" {
 		row.Label(label).Tooltip(job.Reason)
@@ -209,7 +216,7 @@ func jobStatusLabel(c *ui.Context, job core.JobEntry, tip bool) {
 // jobDetailsCell is the muted failure or cancel reason, truncated to the
 // column with the full text as its tooltip.
 func jobDetailsCell(c *ui.Context, reason string) {
-	text := ui.Text(c, jobDetails(reason)).TextColor(c.Theme().TextMuted).SingleLine()
+	text := translatedText(c, jobDetails(reason)).TextColor(c.Theme().TextMuted).SingleLine()
 	if reason != "" {
 		text.Tooltip(reason)
 	}

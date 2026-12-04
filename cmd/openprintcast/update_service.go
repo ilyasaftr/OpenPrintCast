@@ -76,6 +76,7 @@ type updateDeps struct {
 	phase    updatePhase
 	settings updateSettings
 	notifier notifier
+	locale   func() string
 	run      scanRunner // off the UI thread and back, as the scan does
 	now      func() time.Time
 	after    afterFunc
@@ -104,7 +105,7 @@ func newUpdateController(d updateDeps) *updateController {
 	c := &updateController{
 		updateDeps: d,
 		state:      newUpdateState(d.phase, d.settings.LastChecked()),
-		announcer:  updateAnnouncer{notifier: d.notifier},
+		announcer:  updateAnnouncer{notifier: d.notifier, locale: d.locale},
 		ctx:        context.Background(),
 	}
 	c.sched = &updateScheduler{

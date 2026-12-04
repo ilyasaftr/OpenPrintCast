@@ -49,7 +49,8 @@ func (a *bridgeApp) compatibilityNote(c *ui.Context, p *core.PrinterInfo) func()
 		ui.Row(c).Gap(statusCellGap).AlignItems(ui.Start).Children(func() {
 			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(t.Warning).Shrink(0)
 			captionText(c, compatRowLine, t.Warning).Grow(1).MinWidth(0)
-		}).Label(compatRowLabelHead + p.WindowsName + ": " + compatRowLine).Tooltip(compatibilityDetail(gaps))
+		}).Label(localizeFormat(c.Locale(), "Compatibility of %s: %s", p.WindowsName, localize(c.Locale(), compatRowLine))).
+			Tooltip(localizedCompatibilityDetail(c.Locale(), gaps))
 	}
 }
 
@@ -84,7 +85,7 @@ func requirementRow(c *ui.Context, r compatRequirement, missing bool) {
 	}
 	ui.Row(c).Gap(statusCellGap).Children(func() {
 		ui.Icon(c, icon).FontSize(captionFontSize).TextColor(color).Shrink(0)
-		captionText(c, requirementStatus(r, missing), t.TextMuted).SingleLine()
+		captionText(c, localizedRequirementStatus(c.Locale(), r, missing), t.TextMuted).SingleLine()
 	})
 }
 

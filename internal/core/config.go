@@ -57,6 +57,8 @@ type AppConfig struct {
 	LastSettingsSection string `json:"last_settings_section,omitempty"`
 	// Look for a new version in the background (on by default).
 	AutoUpdateCheck bool `json:"auto_update_check"`
+	// UI language preference; "system" follows the user's preferred languages.
+	Language string `json:"language"`
 	// Offer pre-release versions (such as 1.0.0-beta.1) too; off by default.
 	UpdateBeta bool `json:"update_beta"`
 	// Tag of the version the user chose to skip; a newer one is offered again.
@@ -71,7 +73,7 @@ type AppConfig struct {
 func DefaultConfig() AppConfig {
 	return AppConfig{
 		MaxRenderDPI: DefaultRenderDPI, NotifyOnFailure: true, KeepJobHistory: true, ReadSupplyLevels: true,
-		AutoUpdateCheck: true,
+		AutoUpdateCheck: true, Language: "system",
 	}
 }
 
@@ -122,6 +124,7 @@ func parseConfig(data []byte) (AppConfig, error) {
 		"last_tab":              &cfg.LastTab,
 		"last_settings_section": &cfg.LastSettingsSection,
 		"auto_update_check":     &cfg.AutoUpdateCheck,
+		"language":              &cfg.Language,
 		"update_beta":           &cfg.UpdateBeta,
 		"skipped_update":        &cfg.SkippedUpdate,
 		"last_update_check":     &cfg.LastUpdateCheck,

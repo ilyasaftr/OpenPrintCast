@@ -1,0 +1,1248 @@
+{
+  "@@locale": "en",
+  "number_new_failure": "{arg1, plural, one {# new failure} other {# new failures}}",
+  "@number_new_failure": {
+    "description": "%d new failure",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "number_new_failures": "{arg1} new failures",
+  "@number_new_failures": {
+    "description": "%d new failures",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "number_of_number_shared": "{arg1} of {arg2} shared",
+  "@number_of_number_shared": {
+    "description": "%d of %d shared",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "number_full": "{arg1}% full",
+  "@number_full": {
+    "description": "%d%% full",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "a_cover_is_open_close_the_printer_cover": "A cover is open. Close the printer cover.",
+  "@a_cover_is_open_close_the_printer_cover": {
+    "description": "A cover is open. Close the printer cover."
+  },
+  "a_software_printer_for_example_pdf_not_a_physical_one": "A software printer (for example PDF), not a physical one",
+  "@a_software_printer_for_example_pdf_not_a_physical_one": {
+    "description": "A software printer (for example PDF), not a physical one"
+  },
+  "about": "About",
+  "@about": {
+    "description": "About"
+  },
+  "address": "Address",
+  "@address": {
+    "description": "Address"
+  },
+  "allow": "Allow",
+  "@allow": {
+    "description": "Allow"
+  },
+  "allow_openprintcast_on_this_network": "Allow OpenPrintCast on this network?",
+  "@allow_openprintcast_on_this_network": {
+    "description": "Allow OpenPrintCast on this network?"
+  },
+  "allow_in_windows_firewall": "Allow in Windows Firewall",
+  "@allow_in_windows_firewall": {
+    "description": "Allow in Windows Firewall"
+  },
+  "allow_on_this_network": "Allow on This Network…",
+  "@allow_on_this_network": {
+    "description": "Allow on This Network…"
+  },
+  "appears_as_text": "Appears as “{arg1}”",
+  "@appears_as_text": {
+    "description": "Appears as “%s”",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "ask_network_printers_for_their_supply_levels_ov_88139e0d": "Ask network printers for their supply levels over SNMP. Needed for ink and toner levels on iPhone and Mac.",
+  "@ask_network_printers_for_their_supply_levels_ov_88139e0d": {
+    "description": "Ask network printers for their supply levels over SNMP. Needed for ink and toner levels on iPhone and Mac."
+  },
+  "auto_rotate_to_fit": "Auto-rotate to fit",
+  "@auto_rotate_to_fit": {
+    "description": "Auto-rotate to fit"
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Cancel"
+  },
+  "cancel_this_job": "Cancel this job",
+  "@cancel_this_job": {
+    "description": "Cancel this job"
+  },
+  "cancelled": "Cancelled",
+  "@cancelled": {
+    "description": "Cancelled"
+  },
+  "changes_apply_immediately": "Changes apply immediately.",
+  "@changes_apply_immediately": {
+    "description": "Changes apply immediately."
+  },
+  "check_again": "Check Again",
+  "@check_again": {
+    "description": "Check Again"
+  },
+  "check_now": "Check Now",
+  "@check_now": {
+    "description": "Check Now"
+  },
+  "check_for_updates": "Check for Updates…",
+  "@check_for_updates": {
+    "description": "Check for Updates…"
+  },
+  "check_for_updates_automatically": "Check for updates automatically",
+  "@check_for_updates_automatically": {
+    "description": "Check for updates automatically"
+  },
+  "checking": "Checking",
+  "@checking": {
+    "description": "Checking"
+  },
+  "checking_for_updates": "Checking for updates",
+  "@checking_for_updates": {
+    "description": "Checking for updates"
+  },
+  "checking_820d6004": "Checking…",
+  "@checking_820d6004": {
+    "description": "Checking…"
+  },
+  "checks_for_new_releases_on_the_feed_this_build_f764b2cc": "Checks for new releases on the feed this build was set up with. Only your IP address and the app version are sent. Updates are downloaded and installed by you.",
+  "@checks_for_new_releases_on_the_feed_this_build_f764b2cc": {
+    "description": "Checks for new releases on the feed this build was set up with. Only your IP address and the app version are sent. Updates are downloaded and installed by you."
+  },
+  "choose_folder": "Choose Folder…",
+  "@choose_folder": {
+    "description": "Choose Folder…"
+  },
+  "choose_a_folder_to_enable_sharing": "Choose a folder to enable sharing.",
+  "@choose_a_folder_to_enable_sharing": {
+    "description": "Choose a folder to enable sharing."
+  },
+  "choose_the_language_used_by_openprintcast": "Choose the language used by OpenPrintCast.",
+  "@choose_the_language_used_by_openprintcast": {
+    "description": "Choose the language used by OpenPrintCast."
+  },
+  "clear_finished": "Clear Finished",
+  "@clear_finished": {
+    "description": "Clear Finished"
+  },
+  "clear_finished_on_the_jobs_page_also_removes_th_2a6b7913": "Clear Finished on the Jobs page also removes them from this file.",
+  "@clear_finished_on_the_jobs_page_also_removes_th_2a6b7913": {
+    "description": "Clear Finished on the Jobs page also removes them from this file."
+  },
+  "compatibility": "Compatibility",
+  "@compatibility": {
+    "description": "Compatibility"
+  },
+  "completed": "Completed",
+  "@completed": {
+    "description": "Completed"
+  },
+  "connection": "Connection",
+  "@connection": {
+    "description": "Connection"
+  },
+  "copy_diagnostics": "Copy Diagnostics",
+  "@copy_diagnostics": {
+    "description": "Copy Diagnostics"
+  },
+  "couldn_t_check_the_network": "Couldn't check the network",
+  "@couldn_t_check_the_network": {
+    "description": "Couldn't check the network"
+  },
+  "couldn_t_start_listening_text_quit_any_program_77c6ce9b": "Couldn't start listening: {arg1}. Quit any program that uses port 631, then check again.",
+  "@couldn_t_start_listening_text_quit_any_program_77c6ce9b": {
+    "description": "Couldn't start listening: %s. Quit any program that uses port 631, then check again.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "cover_open": "Cover open",
+  "@cover_open": {
+    "description": "Cover open"
+  },
+  "current_version_text": "Current version {arg1}",
+  "@current_version_text": {
+    "description": "Current version %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "destinations": "Destinations",
+  "@destinations": {
+    "description": "Destinations"
+  },
+  "details": "Details",
+  "@details": {
+    "description": "Details"
+  },
+  "diagnostics": "Diagnostics",
+  "@diagnostics": {
+    "description": "Diagnostics"
+  },
+  "document": "Document",
+  "@document": {
+    "description": "Document"
+  },
+  "done": "Done",
+  "@done": {
+    "description": "Done"
+  },
+  "download": "Download…",
+  "@download": {
+    "description": "Download…"
+  },
+  "failed": "Failed",
+  "@failed": {
+    "description": "Failed"
+  },
+  "find_a_printer": "Find a printer",
+  "@find_a_printer": {
+    "description": "Find a printer"
+  },
+  "firmware_text": "Firmware: {arg1}",
+  "@firmware_text": {
+    "description": "Firmware: %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "folder": "Folder",
+  "@folder": {
+    "description": "Folder"
+  },
+  "for_example_office_2nd_floor": "For example: Office, 2nd floor",
+  "@for_example_office_2nd_floor": {
+    "description": "For example: Office, 2nd floor"
+  },
+  "from_number_to_number_dpi_higher_is_sharper_but_6f7c459b": "From {arg1} to {arg2} DPI. Higher is sharper but slower to print.",
+  "@from_number_to_number_dpi_higher_is_sharper_but_6f7c459b": {
+    "description": "From %d to %d DPI. Higher is sharper but slower to print.",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "general": "General",
+  "@general": {
+    "description": "General"
+  },
+  "history": "History",
+  "@history": {
+    "description": "History"
+  },
+  "if_a_device_can_t_find_this_pc_automatically_ad_5e137b07": "If a device can't find this PC automatically, add a printer by its address.",
+  "@if_a_device_can_t_find_this_pc_automatically_ad_5e137b07": {
+    "description": "If a device can't find this PC automatically, add a printer by its address."
+  },
+  "include_beta_versions": "Include beta versions",
+  "@include_beta_versions": {
+    "description": "Include beta versions"
+  },
+  "include_software_printers_such_as_microsoft_print_to_pdf": "Include software printers such as Microsoft Print to PDF",
+  "@include_software_printers_such_as_microsoft_print_to_pdf": {
+    "description": "Include software printers such as Microsoft Print to PDF"
+  },
+  "jobs": "Jobs",
+  "@jobs": {
+    "description": "Jobs"
+  },
+  "keep_job_history": "Keep job history",
+  "@keep_job_history": {
+    "description": "Keep job history"
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Language"
+  },
+  "latest_jobs_from_your_devices_newest_first": "Latest jobs from your devices, newest first.",
+  "@latest_jobs_from_your_devices_newest_first": {
+    "description": "Latest jobs from your devices, newest first."
+  },
+  "location": "Location",
+  "@location": {
+    "description": "Location"
+  },
+  "log_file": "Log file",
+  "@log_file": {
+    "description": "Log file"
+  },
+  "look_for_a_new_version_about_once_a_day_while_t_bfd25e28": "Look for a new version about once a day while the app runs.",
+  "@look_for_a_new_version_about_once_a_day_while_t_bfd25e28": {
+    "description": "Look for a new version about once a day while the app runs."
+  },
+  "look_for_a_new_version_now": "Look for a new version now",
+  "@look_for_a_new_version_now": {
+    "description": "Look for a new version now"
+  },
+  "look_for_printers_added_to_windows_f5": "Look for printers added to Windows (F5)",
+  "@look_for_printers_added_to_windows_f5": {
+    "description": "Look for printers added to Windows (F5)"
+  },
+  "maximum_quality": "Maximum quality",
+  "@maximum_quality": {
+    "description": "Maximum quality"
+  },
+  "maximum_quality_in_dpi": "Maximum quality in DPI",
+  "@maximum_quality_in_dpi": {
+    "description": "Maximum quality in DPI"
+  },
+  "name": "Name",
+  "@name": {
+    "description": "Name"
+  },
+  "name_and_location": "Name and Location",
+  "@name_and_location": {
+    "description": "Name and Location"
+  },
+  "name_and_location_f825aff9": "Name and location",
+  "@name_and_location_f825aff9": {
+    "description": "Name and location"
+  },
+  "name_on_devices": "Name on devices",
+  "@name_on_devices": {
+    "description": "Name on devices"
+  },
+  "needs_attention": "Needs attention",
+  "@needs_attention": {
+    "description": "Needs attention"
+  },
+  "needs_setup": "Needs setup",
+  "@needs_setup": {
+    "description": "Needs setup"
+  },
+  "network": "Network",
+  "@network": {
+    "description": "Network"
+  },
+  "network_check": "Network check",
+  "@network_check": {
+    "description": "Network check"
+  },
+  "no_print_jobs": "No Print Jobs",
+  "@no_print_jobs": {
+    "description": "No Print Jobs"
+  },
+  "no_network": "No network",
+  "@no_network": {
+    "description": "No network"
+  },
+  "no_network_connection_found_connect_this_pc_to_bb127f4c": "No network connection found. Connect this PC to Wi-Fi or Ethernet so your devices can find it.",
+  "@no_network_connection_found_connect_this_pc_to_bb127f4c": {
+    "description": "No network connection found. Connect this PC to Wi-Fi or Ethernet so your devices can find it."
+  },
+  "no_printers_found": "No printers found",
+  "@no_printers_found": {
+    "description": "No printers found"
+  },
+  "no_printers_found_add_a_printer_in_windows_sett_007d2f9f": "No printers found. Add a printer in Windows Settings, or show virtual printers.",
+  "@no_printers_found_add_a_printer_in_windows_sett_007d2f9f": {
+    "description": "No printers found. Add a printer in Windows Settings, or show virtual printers."
+  },
+  "no_printers_match_your_search_try_another_name_8ae6bc85": "No printers match your search. Try another name or location.",
+  "@no_printers_match_your_search_try_another_name_8ae6bc85": {
+    "description": "No printers match your search. Try another name or location."
+  },
+  "no_readings_yet_levels_appear_here_when_the_pri_71349322": "No readings yet. Levels appear here when the printer answers.",
+  "@no_readings_yet_levels_appear_here_when_the_pri_71349322": {
+    "description": "No readings yet. Levels appear here when the printer answers."
+  },
+  "none_selected": "None selected",
+  "@none_selected": {
+    "description": "None selected"
+  },
+  "not_available": "Not available",
+  "@not_available": {
+    "description": "Not available"
+  },
+  "not_checked": "Not checked",
+  "@not_checked": {
+    "description": "Not checked"
+  },
+  "not_checked_yet": "Not checked yet",
+  "@not_checked_yet": {
+    "description": "Not checked yet"
+  },
+  "not_connected_to_a_network": "Not connected to a network",
+  "@not_connected_to_a_network": {
+    "description": "Not connected to a network"
+  },
+  "nothing_shared": "Nothing shared",
+  "@nothing_shared": {
+    "description": "Nothing shared"
+  },
+  "notifications": "Notifications",
+  "@notifications": {
+    "description": "Notifications"
+  },
+  "notifications_aren_t_available_on_this_system": "Notifications aren't available on this system.",
+  "@notifications_aren_t_available_on_this_system": {
+    "description": "Notifications aren't available on this system."
+  },
+  "notify_when_a_print_job_fails": "Notify when a print job fails",
+  "@notify_when_a_print_job_fails": {
+    "description": "Notify when a print job fails"
+  },
+  "offline": "Offline",
+  "@offline": {
+    "description": "Offline"
+  },
+  "offline_check_that_the_printer_is_turned_on_con_3c7898b9": "Offline. Check that the printer is turned on, connected and has paper and toner.",
+  "@offline_check_that_the_printer_is_turned_on_con_3c7898b9": {
+    "description": "Offline. Check that the printer is turned on, connected and has paper and toner."
+  },
+  "open_text": "Open {arg1}",
+  "@open_text": {
+    "description": "Open %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "open_log_file": "Open Log File",
+  "@open_log_file": {
+    "description": "Open Log File"
+  },
+  "open_network_settings": "Open Network Settings",
+  "@open_network_settings": {
+    "description": "Open Network Settings"
+  },
+  "open_the_download_page_in_your_browser": "Open the download page in your browser",
+  "@open_the_download_page_in_your_browser": {
+    "description": "Open the download page in your browser"
+  },
+  "openprintcast_can_t_accept_connections": "OpenPrintCast can't accept connections",
+  "@openprintcast_can_t_accept_connections": {
+    "description": "OpenPrintCast can't accept connections"
+  },
+  "other_devices_can_reach_this_pc": "Other devices can reach this PC",
+  "@other_devices_can_reach_this_pc": {
+    "description": "Other devices can reach this PC"
+  },
+  "other_devices_can_t_reach_this_pc": "Other devices can't reach this PC",
+  "@other_devices_can_t_reach_this_pc": {
+    "description": "Other devices can't reach this PC"
+  },
+  "out_of_paper_add_paper_to_the_printer": "Out of paper. Add paper to the printer.",
+  "@out_of_paper_add_paper_to_the_printer": {
+    "description": "Out of paper. Add paper to the printer."
+  },
+  "out_of_toner": "Out of toner",
+  "@out_of_toner": {
+    "description": "Out of toner"
+  },
+  "out_of_toner_or_ink_replace_the_toner_or_ink": "Out of toner or ink. Replace the toner or ink.",
+  "@out_of_toner_or_ink_replace_the_toner_or_ink": {
+    "description": "Out of toner or ink. Replace the toner or ink."
+  },
+  "output_full": "Output full",
+  "@output_full": {
+    "description": "Output full"
+  },
+  "page_orientation": "Page orientation",
+  "@page_orientation": {
+    "description": "Page orientation"
+  },
+  "pages": "Pages",
+  "@pages": {
+    "description": "Pages"
+  },
+  "pages_printed_number": "Pages printed: {arg1}",
+  "@pages_printed_number": {
+    "description": "Pages printed: %d",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "paper_is_jammed_clear_the_paper_jam": "Paper is jammed. Clear the paper jam.",
+  "@paper_is_jammed_clear_the_paper_jam": {
+    "description": "Paper is jammed. Clear the paper jam."
+  },
+  "paper_jam": "Paper jam",
+  "@paper_jam": {
+    "description": "Paper jam"
+  },
+  "paper_out": "Paper out",
+  "@paper_out": {
+    "description": "Paper out"
+  },
+  "paper_sizes": "Paper sizes",
+  "@paper_sizes": {
+    "description": "Paper sizes"
+  },
+  "pause": "Pause",
+  "@pause": {
+    "description": "Pause"
+  },
+  "pause_sharing": "Pause Sharing",
+  "@pause_sharing": {
+    "description": "Pause Sharing"
+  },
+  "paused": "Paused",
+  "@paused": {
+    "description": "Paused"
+  },
+  "paused_resume_the_queue_in_windows_settings": "Paused. Resume the queue in Windows Settings.",
+  "@paused_resume_the_queue_in_windows_settings": {
+    "description": "Paused. Resume the queue in Windows Settings."
+  },
+  "pending": "Pending",
+  "@pending": {
+    "description": "Pending"
+  },
+  "port_631_is_already_in_use_by_text_quit_that_pr_78e0b1fd": "Port 631 is already in use by {arg1}. Quit that program, then check again.",
+  "@port_631_is_already_in_use_by_text_quit_that_pr_78e0b1fd": {
+    "description": "Port 631 is already in use by %s. Quit that program, then check again.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "previously_shared_virtual_printer_turn_off_shar_50534f97": "Previously shared virtual printer; turn off sharing to hide it.",
+  "@previously_shared_virtual_printer_turn_off_shar_50534f97": {
+    "description": "Previously shared virtual printer; turn off sharing to hide it."
+  },
+  "print_from_iphone_ipad_mac_and_android_to_this_61c001d9": "Print from iPhone, iPad, Mac and Android to this PC's printers",
+  "@print_from_iphone_ipad_mac_and_android_to_this_61c001d9": {
+    "description": "Print from iPhone, iPad, Mac and Android to this PC's printers"
+  },
+  "print_pages_last_to_first_for_printers_that_sta_6e9a771a": "Print pages last to first, for printers that stack paper face up.",
+  "@print_pages_last_to_first_for_printers_that_sta_6e9a771a": {
+    "description": "Print pages last to first, for printers that stack paper face up."
+  },
+  "print_resolution": "Print resolution",
+  "@print_resolution": {
+    "description": "Print resolution"
+  },
+  "print_to_folder": "Print to Folder",
+  "@print_to_folder": {
+    "description": "Print to Folder"
+  },
+  "printer": "Printer",
+  "@printer": {
+    "description": "Printer"
+  },
+  "printer_is_ready_to_print": "Printer is ready to print.",
+  "@printer_is_ready_to_print": {
+    "description": "Printer is ready to print."
+  },
+  "printers": "Printers",
+  "@printers": {
+    "description": "Printers"
+  },
+  "printing": "Printing",
+  "@printing": {
+    "description": "Printing"
+  },
+  "public_networks_are_shared_with_strangers_anyon_07fcd1e5": "Public networks are shared with strangers. Anyone on this network could reach OpenPrintCast.",
+  "@public_networks_are_shared_with_strangers_anyon_07fcd1e5": {
+    "description": "Public networks are shared with strangers. Anyone on this network could reach OpenPrintCast."
+  },
+  "read_ink_and_toner_levels": "Read ink and toner levels",
+  "@read_ink_and_toner_levels": {
+    "description": "Read ink and toner levels"
+  },
+  "ready": "Ready",
+  "@ready": {
+    "description": "Ready"
+  },
+  "received": "Received",
+  "@received": {
+    "description": "Received"
+  },
+  "record_extra_detail_to_help_diagnose_problems": "Record extra detail to help diagnose problems.",
+  "@record_extra_detail_to_help_diagnose_problems": {
+    "description": "Record extra detail to help diagnose problems."
+  },
+  "remember_finished_jobs_after_you_quit_file_and_02064820": "Remember finished jobs after you quit. File and user names stay on this PC.",
+  "@remember_finished_jobs_after_you_quit_file_and_02064820": {
+    "description": "Remember finished jobs after you quit. File and user names stay on this PC."
+  },
+  "remove_completed_failed_and_cancelled_jobs_from_948eb7ad": "Remove completed, failed and cancelled jobs from this list",
+  "@remove_completed_failed_and_cancelled_jobs_from_948eb7ad": {
+    "description": "Remove completed, failed and cancelled jobs from this list"
+  },
+  "resume": "Resume",
+  "@resume": {
+    "description": "Resume"
+  },
+  "resume_sharing": "Resume Sharing",
+  "@resume_sharing": {
+    "description": "Resume Sharing"
+  },
+  "reverse_page_order": "Reverse page order",
+  "@reverse_page_order": {
+    "description": "Reverse page order"
+  },
+  "rotate_pages_to_match_the_paper_orientation": "Rotate pages to match the paper orientation.",
+  "@rotate_pages_to_match_the_paper_orientation": {
+    "description": "Rotate pages to match the paper orientation."
+  },
+  "save_print_jobs_as_pdf_files_on_this_pc": "Save print jobs as PDF files on this PC.",
+  "@save_print_jobs_as_pdf_files_on_this_pc": {
+    "description": "Save print jobs as PDF files on this PC."
+  },
+  "saved_as_pdf_files_in_the_folder_you_choose_onl_e11b3a1f": "Saved as PDF files in the folder you choose. Only page ranges are applied; color, copies and orientation are not.",
+  "@saved_as_pdf_files_in_the_folder_you_choose_onl_e11b3a1f": {
+    "description": "Saved as PDF files in the folder you choose. Only page ranges are applied; color, copies and orientation are not."
+  },
+  "scan_again": "Scan Again",
+  "@scan_again": {
+    "description": "Scan Again"
+  },
+  "scanning": "Scanning…",
+  "@scanning": {
+    "description": "Scanning…"
+  },
+  "search_by_name_or_location_ctrl_f": "Search by name or location (Ctrl+F)",
+  "@search_by_name_or_location_ctrl_f": {
+    "description": "Search by name or location (Ctrl+F)"
+  },
+  "search_printers": "Search printers",
+  "@search_printers": {
+    "description": "Search printers"
+  },
+  "serial_number_text": "Serial number: {arg1}",
+  "@serial_number_text": {
+    "description": "Serial number: %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Settings"
+  },
+  "settings_file": "Settings file",
+  "@settings_file": {
+    "description": "Settings file"
+  },
+  "settings_sections": "Settings sections",
+  "@settings_sections": {
+    "description": "Settings sections"
+  },
+  "share": "Share ",
+  "@share": {
+    "description": "Share "
+  },
+  "share_print_to_folder": "Share Print to Folder",
+  "@share_print_to_folder": {
+    "description": "Share Print to Folder"
+  },
+  "sharing_number_of_number": "Sharing {arg1} of {arg2}",
+  "@sharing_number_of_number": {
+    "description": "Sharing %d of %d",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      },
+      "arg2": {
+        "type": "int"
+      }
+    }
+  },
+  "sharing_is_paused_print_jobs_from_iphone_ipad_m_0dee0725": "Sharing is paused. Print jobs from iPhone, iPad, Mac and Android are rejected until you resume.",
+  "@sharing_is_paused_print_jobs_from_iphone_ipad_m_0dee0725": {
+    "description": "Sharing is paused. Print jobs from iPhone, iPad, Mac and Android are rejected until you resume."
+  },
+  "show_printers": "Show Printers",
+  "@show_printers": {
+    "description": "Show Printers"
+  },
+  "show_a_notification_when_a_print_job_fails_not_f423460c": "Show a notification when a print job fails. Not shown while sharing is paused.",
+  "@show_a_notification_when_a_print_job_fails_not_f423460c": {
+    "description": "Show a notification when a print job fails. Not shown while sharing is paused."
+  },
+  "show_virtual_printers": "Show virtual printers",
+  "@show_virtual_printers": {
+    "description": "Show virtual printers"
+  },
+  "shown_on_iphone_ipad_mac_and_android_leave_empt_1b90d9cc": "Shown on iPhone, iPad, Mac and Android. Leave empty to use the Windows name.",
+  "@shown_on_iphone_ipad_mac_and_android_leave_empt_1b90d9cc": {
+    "description": "Shown on iPhone, iPad, Mac and Android. Leave empty to use the Windows name."
+  },
+  "skip_this_version": "Skip This Version",
+  "@skip_this_version": {
+    "description": "Skip This Version"
+  },
+  "software_update": "Software update",
+  "@software_update": {
+    "description": "Software update"
+  },
+  "start_openprintcast_in_the_system_tray_when_you_6c4638fd": "Start OpenPrintCast in the system tray when you sign in to Windows.",
+  "@start_openprintcast_in_the_system_tray_when_you_6c4638fd": {
+    "description": "Start OpenPrintCast in the system tray when you sign in to Windows."
+  },
+  "start_with_windows": "Start with Windows",
+  "@start_with_windows": {
+    "description": "Start with Windows"
+  },
+  "startup": "Startup",
+  "@startup": {
+    "description": "Startup"
+  },
+  "status": "Status",
+  "@status": {
+    "description": "Status"
+  },
+  "status_isn_t_available_yet_try_scan_again": "Status isn't available yet. Try Scan Again.",
+  "@status_isn_t_available_yet_try_scan_again": {
+    "description": "Status isn't available yet. Try Scan Again."
+  },
+  "status_unknown": "Status unknown",
+  "@status_unknown": {
+    "description": "Status unknown"
+  },
+  "stop_offering_this_version_a_newer_version_is_s_c37f27d9": "Stop offering this version. A newer version is still offered.",
+  "@stop_offering_this_version_a_newer_version_is_s_c37f27d9": {
+    "description": "Stop offering this version. A newer version is still offered."
+  },
+  "supply_levels": "Supply Levels",
+  "@supply_levels": {
+    "description": "Supply Levels"
+  },
+  "system_default": "System default",
+  "@system_default": {
+    "description": "System default"
+  },
+  "the_windows_firewall_rule_text_is_blocking_port_fbaee1e5": "The Windows Firewall rule “{arg1}” is blocking port 631. Turn that rule off in Windows Security, then check again.",
+  "@the_windows_firewall_rule_text_is_blocking_port_fbaee1e5": {
+    "description": "The Windows Firewall rule “%s” is blocking port 631. Turn that rule off in Windows Security, then check again.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "the_output_tray_is_full_empty_the_output_tray": "The output tray is full. Empty the output tray.",
+  "@the_output_tray_is_full_empty_the_output_tray": {
+    "description": "The output tray is full. Empty the output tray."
+  },
+  "the_printer_reports_a_problem_check_the_printer_03404703": "The printer reports a problem. Check the printer's display or Windows Settings.",
+  "@the_printer_reports_a_problem_check_the_printer_03404703": {
+    "description": "The printer reports a problem. Check the printer's display or Windows Settings."
+  },
+  "this_computer": "This Computer",
+  "@this_computer": {
+    "description": "This Computer"
+  },
+  "toner_low": "Toner low",
+  "@toner_low": {
+    "description": "Toner low"
+  },
+  "toner_or_ink_is_running_low": "Toner or ink is running low.",
+  "@toner_or_ink_is_running_low": {
+    "description": "Toner or ink is running low."
+  },
+  "treat_text_as_a_virtual_printer": "Treat {arg1} as a virtual printer",
+  "@treat_text_as_a_virtual_printer": {
+    "description": "Treat %s as a virtual printer",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "try_new_versions_before_they_are_released": "Try new versions before they are released.",
+  "@try_new_versions_before_they_are_released": {
+    "description": "Try new versions before they are released."
+  },
+  "unknown": "Unknown",
+  "@unknown": {
+    "description": "Unknown"
+  },
+  "updates": "Updates",
+  "@updates": {
+    "description": "Updates"
+  },
+  "use_automatic_detection": "Use Automatic Detection",
+  "@use_automatic_detection": {
+    "description": "Use Automatic Detection"
+  },
+  "user": "User",
+  "@user": {
+    "description": "User"
+  },
+  "verbose_logging": "Verbose logging",
+  "@verbose_logging": {
+    "description": "Verbose logging"
+  },
+  "version": "Version",
+  "@version": {
+    "description": "Version"
+  },
+  "virtual": "Virtual",
+  "@virtual": {
+    "description": "Virtual"
+  },
+  "virtual_printer": "Virtual printer",
+  "@virtual_printer": {
+    "description": "Virtual printer"
+  },
+  "visible_on_your_network_as_text_text_number_on_e90803e2": "Visible on your network as {arg1} ({arg2}:{arg3}). On iPhone, iPad, Mac or Android, choose Print, then pick the printer.",
+  "@visible_on_your_network_as_text_text_number_on_e90803e2": {
+    "description": "Visible on your network as %s (%s:%d). On iPhone, iPad, Mac or Android, choose Print, then pick the printer.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      },
+      "arg3": {
+        "type": "int"
+      }
+    }
+  },
+  "when_someone_prints_to_a_shared_printer_from_an_85bd3b3d": "When someone prints to a shared printer from an iPhone, iPad, Mac or Android device, the job shows up here.",
+  "@when_someone_prints_to_a_shared_printer_from_an_85bd3b3d": {
+    "description": "When someone prints to a shared printer from an iPhone, iPad, Mac or Android device, the job shows up here."
+  },
+  "windows_firewall_is_blocking_port_631": "Windows Firewall is blocking port 631.",
+  "@windows_firewall_is_blocking_port_631": {
+    "description": "Windows Firewall is blocking port 631."
+  },
+  "windows_applies_this_to_every_public_network_on_26ebeaa4": "Windows applies this to every Public network on this PC. Only devices on the same local network can connect.",
+  "@windows_applies_this_to_every_public_network_on_26ebeaa4": {
+    "description": "Windows applies this to every Public network on this PC. Only devices on the same local network can connect."
+  },
+  "windows_is_blocking_notifications_for_openprint_fe91f0ce": "Windows is blocking notifications for OpenPrintCast. Allow them in Windows Settings > System > Notifications.",
+  "@windows_is_blocking_notifications_for_openprint_fe91f0ce": {
+    "description": "Windows is blocking notifications for OpenPrintCast. Allow them in Windows Settings > System > Notifications."
+  },
+  "windows_treats_this_network_as_public_and_block_1b8471ac": "Windows treats this network as Public and blocks incoming connections. Switch it to Private, or allow OpenPrintCast on this network.",
+  "@windows_treats_this_network_as_public_and_block_1b8471ac": {
+    "description": "Windows treats this network as Public and blocks incoming connections. Switch it to Private, or allow OpenPrintCast on this network."
+  },
+  "update_available": "update available",
+  "@update_available": {
+    "description": "update available"
+  },
+  "not_checked_yet_8ea64e33": "Not checked yet.",
+  "@not_checked_yet_8ea64e33": {
+    "description": "Not checked yet."
+  },
+  "checking_for_updates_2817459e": "Checking for updates…",
+  "@checking_for_updates_2817459e": {
+    "description": "Checking for updates…"
+  },
+  "you_re_up_to_date": "You're up to date.",
+  "@you_re_up_to_date": {
+    "description": "You're up to date."
+  },
+  "version_text_is_available": "Version {arg1} is available.",
+  "@version_text_is_available": {
+    "description": "Version %s is available.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "couldn_t_check_for_updates_check_your_internet_90abc6e8": "Couldn't check for updates. Check your internet connection.",
+  "@couldn_t_check_for_updates_check_your_internet_90abc6e8": {
+    "description": "Couldn't check for updates. Check your internet connection."
+  },
+  "github_is_limiting_requests_try_again_later": "GitHub is limiting requests. Try again later.",
+  "@github_is_limiting_requests_try_again_later": {
+    "description": "GitHub is limiting requests. Try again later."
+  },
+  "the_update_feed_wasn_t_found": "The update feed wasn't found.",
+  "@the_update_feed_wasn_t_found": {
+    "description": "The update feed wasn't found."
+  },
+  "couldn_t_check_for_updates_try_again_later": "Couldn't check for updates. Try again later.",
+  "@couldn_t_check_for_updates_try_again_later": {
+    "description": "Couldn't check for updates. Try again later."
+  },
+  "update_checking_isn_t_set_up_in_this_build": "Update checking isn't set up in this build.",
+  "@update_checking_isn_t_set_up_in_this_build": {
+    "description": "Update checking isn't set up in this build."
+  },
+  "this_is_a_development_build": "This is a development build.",
+  "@this_is_a_development_build": {
+    "description": "This is a development build."
+  },
+  "last_checked": "Last checked",
+  "@last_checked": {
+    "description": "Last checked"
+  },
+  "scanning_for_printers": "Scanning for printers…",
+  "@scanning_for_printers": {
+    "description": "Scanning for printers…"
+  },
+  "couldn_t_read_the_printer_list": "Couldn't read the printer list",
+  "@couldn_t_read_the_printer_list": {
+    "description": "Couldn't read the printer list"
+  },
+  "no_new_printers_found": "No new printers found",
+  "@no_new_printers_found": {
+    "description": "No new printers found"
+  },
+  "number_new_printer_added": "{arg1, plural, one {# new printer added} other {# new printers added}}",
+  "number_printer_removed": "{arg1, plural, one {# printer removed} other {# printers removed}}",
+  "@number_new_printer_added": {
+    "description": "%d new printer added",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "@number_printer_removed": {
+    "description": "%d printer removed",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "couldn_t_change_start_with_windows_try_again_or_65b51a90": "Couldn't change Start with Windows. Try again, or change it in Windows Settings > Apps > Startup.",
+  "@couldn_t_change_start_with_windows_try_again_or_65b51a90": {
+    "description": "Couldn't change Start with Windows. Try again, or change it in Windows Settings > Apps > Startup."
+  },
+  "couldn_t_open_the_folder_picker_try_again": "Couldn't open the folder picker. Try again.",
+  "@couldn_t_open_the_folder_picker_try_again": {
+    "description": "Couldn't open the folder picker. Try again."
+  },
+  "choose_a_folder_for_pdfs": "Choose a folder for PDFs",
+  "@choose_a_folder_for_pdfs": {
+    "description": "Choose a folder for PDFs"
+  },
+  "invalid_folder": "Invalid folder",
+  "@invalid_folder": {
+    "description": "Invalid folder"
+  },
+  "choose_an_existing_folder_with_an_absolute_path": "Choose an existing folder with an absolute path.",
+  "@choose_an_existing_folder_with_an_absolute_path": {
+    "description": "Choose an existing folder with an absolute path."
+  },
+  "firewall_updated_other_devices_can_reach_this_pc": "Firewall updated. Other devices can reach this PC.",
+  "@firewall_updated_other_devices_can_reach_this_pc": {
+    "description": "Firewall updated. Other devices can reach this PC."
+  },
+  "the_firewall_was_updated_but_other_devices_stil_7708f3e1": "The firewall was updated, but other devices still can't reach this PC.",
+  "@the_firewall_was_updated_but_other_devices_stil_7708f3e1": {
+    "description": "The firewall was updated, but other devices still can't reach this PC."
+  },
+  "the_firewall_change_was_cancelled": "The firewall change was cancelled.",
+  "@the_firewall_change_was_cancelled": {
+    "description": "The firewall change was cancelled."
+  },
+  "couldn_t_update_the_firewall_text": "Couldn't update the firewall: {arg1}",
+  "@couldn_t_update_the_firewall_text": {
+    "description": "Couldn't update the firewall: %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "couldn_t_open_network_settings": "Couldn't open Network Settings.",
+  "@couldn_t_open_network_settings": {
+    "description": "Couldn't open Network Settings."
+  },
+  "diagnostics_copied": "Diagnostics copied",
+  "@diagnostics_copied": {
+    "description": "Diagnostics copied"
+  },
+  "couldn_t_erase_the_saved_job_history": "Couldn't erase the saved job history",
+  "@couldn_t_erase_the_saved_job_history": {
+    "description": "Couldn't erase the saved job history"
+  },
+  "couldn_t_open_the_download_page": "Couldn't open the download page.",
+  "@couldn_t_open_the_download_page": {
+    "description": "Couldn't open the download page."
+  },
+  "print_job_failed": "Print job failed",
+  "@print_job_failed": {
+    "description": "Print job failed"
+  },
+  "a_document": "A document",
+  "@a_document": {
+    "description": "A document"
+  },
+  "something_went_wrong": "Something went wrong.",
+  "@something_went_wrong": {
+    "description": "Something went wrong."
+  },
+  "text_on_text_text": "{arg1} on {arg2}: {arg3}",
+  "@text_on_text_text": {
+    "description": "%s on %s: %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      },
+      "arg3": {
+        "type": "String"
+      }
+    }
+  },
+  "update_available_21f1865b": "Update available",
+  "@update_available_21f1865b": {
+    "description": "Update available"
+  },
+  "openprintcast_text_is_ready_to_download": "OpenPrintCast {arg1} is ready to download.",
+  "@openprintcast_text_is_ready_to_download": {
+    "description": "OpenPrintCast %s is ready to download.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "still_running_in_the_tray": "Still running in the tray",
+  "@still_running_in_the_tray": {
+    "description": "Still running in the tray"
+  },
+  "sharing_continues_in_the_background_click_the_t_8d1c553a": "Sharing continues in the background. Click the tray icon to open the window, or choose Quit from its menu.",
+  "@sharing_continues_in_the_background_click_the_t_8d1c553a": {
+    "description": "Sharing continues in the background. Click the tray icon to open the window, or choose Quit from its menu."
+  },
+  "Couldn_t_save_your_changes_They_may_be_lost_whe_8ec03aff": "Couldn't save your changes. They may be lost when you quit. Check that the settings folder is writable.",
+  "@Couldn_t_save_your_changes_They_may_be_lost_whe_8ec03aff": {
+    "description": "Couldn't save your changes. They may be lost when you quit. Check that the settings folder is writable."
+  },
+  "cancelling_text": "Cancelling “{arg1}”…",
+  "@cancelling_text": {
+    "description": "Cancelling “%s”…",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "this_job_can_no_longer_be_cancelled": "This job can no longer be cancelled",
+  "@this_job_can_no_longer_be_cancelled": {
+    "description": "This job can no longer be cancelled"
+  },
+  "cleared_number_finished_job": "Cleared {arg1, plural, one {# finished job} other {# finished jobs}}",
+  "@cleared_number_finished_job": {
+    "description": "Cleared %d finished job",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "restored_number_finished_job": "Restored {arg1, plural, one {# finished job} other {# finished jobs}}",
+  "@restored_number_finished_job": {
+    "description": "Restored %d finished job",
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "but_couldn_t_erase_the_saved_history": ", but couldn't erase the saved history",
+  "@but_couldn_t_erase_the_saved_history": {
+    "description": ", but couldn't erase the saved history"
+  },
+  "but_couldn_t_save_them_to_the_history_file": ", but couldn't save them to the history file",
+  "@but_couldn_t_save_them_to_the_history_file": {
+    "description": ", but couldn't save them to the history file"
+  },
+  "text_is_now_hidden_turn_on_show_virtual_printer_38de29d2": "{arg1} is now hidden. Turn on Show virtual printers to see it.",
+  "@text_is_now_hidden_turn_on_show_virtual_printer_38de29d2": {
+    "description": "%s is now hidden. Turn on Show virtual printers to see it.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "version_text_is_available_skipped": "Version {arg1} is available (skipped).",
+  "@version_text_is_available_skipped": {
+    "description": "Version %s is available (skipped).",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "undo": "Undo",
+  "@undo": {
+    "description": "Undo"
+  },
+  "update_or_reinstall_the_driver_or_try_a_differe_e539704e": "Update or reinstall the driver, or try a different driver for this printer, then choose Scan Again.",
+  "@update_or_reinstall_the_driver_or_try_a_differe_e539704e": {
+    "description": "Update or reinstall the driver, or try a different driver for this printer, then choose Scan Again."
+  },
+  "airprint_needs_the_printer_driver_to_report_text_text": "AirPrint needs the printer driver to report paper sizes, page orientation and print resolution. This driver didn't report: {arg1}. {arg2}",
+  "@airprint_needs_the_printer_driver_to_report_text_text": {
+    "description": "AirPrint needs the printer driver to report paper sizes, page orientation and print resolution. This driver didn't report: %s. %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      }
+    }
+  },
+  "compatibility_of_text_text": "Compatibility of {arg1}: {arg2}",
+  "@compatibility_of_text_text": {
+    "description": "Compatibility of %s: %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      }
+    }
+  },
+  "page_orientation_59b73b87": "page orientation",
+  "@page_orientation_59b73b87": {
+    "description": "page orientation"
+  },
+  "print_resolution_25c6440e": "print resolution",
+  "@print_resolution_25c6440e": {
+    "description": "print resolution"
+  },
+  "and": "and",
+  "@and": {
+    "description": "and"
+  },
+  "text_and_text": "{arg1} and {arg2}",
+  "@text_and_text": {
+    "description": "%s and %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      }
+    }
+  },
+  "text_text_and_text": "{arg1}, {arg2} and {arg3}",
+  "@text_text_and_text": {
+    "description": "%s, %s and %s",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      },
+      "arg2": {
+        "type": "String"
+      },
+      "arg3": {
+        "type": "String"
+      }
+    }
+  },
+  "text_reported": "{arg1}: reported",
+  "@text_reported": {
+    "description": "%s: reported",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "text_not_reported": "{arg1}: not reported",
+  "@text_not_reported": {
+    "description": "%s: not reported",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "set_by_you": "Set by you.",
+  "@set_by_you": {
+    "description": "Set by you."
+  },
+  "detected_automatically": "Detected automatically.",
+  "@detected_automatically": {
+    "description": "Detected automatically."
+  },
+  "set_by_you_detected_text": "Set by you. Detected: {arg1}.",
+  "@set_by_you_detected_text": {
+    "description": "Set by you. Detected: %s.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "detected_automatically_text": "Detected automatically: {arg1}.",
+  "@detected_automatically_text": {
+    "description": "Detected automatically: %s.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "windows_is_blocking_notifications_for_text_allo_42e02e6a": "Windows is blocking notifications for {arg1}. Allow them in Windows Settings > System > Notifications.",
+  "@windows_is_blocking_notifications_for_text_allo_42e02e6a": {
+    "description": "Windows is blocking notifications for %s. Allow them in Windows Settings > System > Notifications.",
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Couldn't start listening on port 631. Quit any program that uses it, then check again.",
+  "@couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": {
+    "description": "Couldn't start listening on port 631. Quit any program that uses it, then check again."
+  },
+  "looking_for_printers_added_to_windows": "Looking for printers added to Windows",
+  "@looking_for_printers_added_to_windows": {
+    "description": "Looking for printers added to Windows"
+  },
+  "scanning_for_printers_5d92341e": "Scanning for printers",
+  "@scanning_for_printers_5d92341e": {
+    "description": "Scanning for printers"
+  },
+  "not_connected_to_a_network_8e42d189": "Not connected to a network.",
+  "@not_connected_to_a_network_8e42d189": {
+    "description": "Not connected to a network."
+  }
+}

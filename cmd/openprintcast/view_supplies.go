@@ -129,7 +129,7 @@ func (a *bridgeApp) sheetSupplies(c *ui.Context, p *core.PrinterInfo) {
 	facts := ""
 	if reader, ok := a.backend.(deviceFactsReader); ok {
 		serial, firmware, _, totalPages, pagesKnown := reader.DeviceFacts(p.WindowsName)
-		facts = deviceFactsLine(serial, firmware, totalPages, pagesKnown)
+		facts = localizedDeviceFactsLine(c.Locale(), serial, firmware, totalPages, pagesKnown)
 	}
 	if len(supplies) == 0 {
 		captionText(c, "No readings yet. Levels appear here when the printer answers.", t.TextMuted)
@@ -157,7 +157,7 @@ func supplyRow(c *ui.Context, supply core.Supply) {
 	if label == "" {
 		label = string(supply.Kind)
 	}
-	percentText, percent := supplyLevelText(supply)
+	percentText, percent := localizedSupplyLevelText(c.Locale(), supply)
 	ui.Column(c).Gap(2).Children(func() {
 		ui.Row(c).Children(func() {
 			captionText(c, label, t.Text).Grow(1).SingleLine()
@@ -191,6 +191,17 @@ func supplyLevelText(supply core.Supply) (text string, percent int) {
 	return fmt.Sprintf("%d%%", percent), percent
 }
 
+func localizedSupplyLevelText(locale string, supply core.Supply) (text string, percent int) {
+	percent, ok := supply.Level.Percent()
+	if !ok {
+		return localize(locale, "Unknown"), -1
+	}
+	if supply.Receptacle {
+		return localizeFormat(locale, "%d%% full", percent), percent
+	}
+	return fmt.Sprintf("%d%%", percent), percent
+}
+
 // deviceFactsLine joins the facts worth one line each, skipping the ones
 // the device did not tell.
 func deviceFactsLine(serial, firmware string, totalPages int, pagesKnown bool) string {
@@ -209,6 +220,26 @@ func deviceFactsLine(serial, firmware string, totalPages int, pagesKnown bool) s
 			line += "\n"
 		}
 		line += fmt.Sprintf("Pages printed: %d", totalPages)
+	}
+	return line
+}
+
+func localizedDeviceFactsLine(locale, serial, firmware string, totalPages int, pagesKnown bool) string {
+	line := ""
+	if serial != "" {
+		line = localizeFormat(locale, "Serial number: %s", serial)
+	}
+	if firmware != "" {
+		if line != "" {
+			line += "\n"
+		}
+		line += localizeFormat(locale, "Firmware: %s", firmware)
+	}
+	if pagesKnown {
+		if line != "" {
+			line += "\n"
+		}
+		line += localizeFormat(locale, "Pages printed: %d", totalPages)
 	}
 	return line
 }

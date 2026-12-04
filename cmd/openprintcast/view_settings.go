@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -54,22 +55,41 @@ func (a *bridgeApp) printingSettingsGroup(c *ui.Context) {
 		},
 		func() {
 			settingRow(c, readSupplyLevelsLabel, readSupplyLevelsDetail, func() {
-				if ui.Switch(c, &a.cfg.ReadSupplyLevels).Label(readSupplyLevelsLabel).Changed() {
+				if ui.Switch(c, &a.cfg.ReadSupplyLevels).Label(localize(c.Locale(), readSupplyLevelsLabel)).Changed() {
 					a.readSupplyLevelsChanged()
 				}
 			})
 		},
 		func() {
 			settingRow(c, "Maximum quality",
-				fmt.Sprintf("From %d to %d DPI. Higher is sharper but slower to print.", core.MinRenderDPI, core.MaxRenderDPI),
+				localizeFormat(c.Locale(), "From %d to %d DPI. Higher is sharper but slower to print.", core.MinRenderDPI, core.MaxRenderDPI),
 				func() { a.qualityControl(c) })
 		})
 	groupFooter(c, "Changes apply immediately.", c.Theme().TextMuted)
 }
 
+func (a *bridgeApp) languageGroup(c *ui.Context) {
+	groupHeader(c, "Language", nil)
+	listGroupInset(c, settingInset, func() {
+		settingRow(c, "Language", "Choose the language used by OpenPrintCast.", func() {
+			selected := localize(c.Locale(), languageChoiceLabel(a.cfg.Language))
+			if ui.Select(c, &selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).Changed() {
+				a.changeLanguage(languageIDForLabel(c.Locale(), selected))
+			}
+		})
+	})
+}
+
+func (a *bridgeApp) changeLanguage(id string) {
+	a.cfg.Language = normalizeLanguage(id)
+	mygo.App.SetLocale(localeTag(a.cfg.Language))
+	a.saveConfig("save language")
+	a.syncTray()
+}
+
 // settingSwitch is a switch bound to a render setting that persists on change.
 func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string) {
-	if ui.Switch(c, value).Label(label).Changed() {
+	if ui.Switch(c, value).Label(localize(c.Locale(), label)).Changed() {
 		a.persistSettings()
 	}
 }
@@ -77,23 +97,37 @@ func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string) {
 // qualityControl is the DPI number field; out-of-range input is clamped.
 func (a *bridgeApp) qualityControl(c *ui.Context) {
 	dpi := float64(a.maxRenderDPI)
-	if ui.NumberInput(c, &dpi, core.MinRenderDPI, core.MaxRenderDPI, dpiStep).Label("Maximum quality in DPI").Width(dpiFieldWidth).Changed() {
+	if ui.NumberInput(c, &dpi, core.MinRenderDPI, core.MaxRenderDPI, dpiStep).Label(localize(c.Locale(), "Maximum quality in DPI")).Width(dpiFieldWidth).Changed() {
 		a.maxRenderDPI = core.ClampRenderDPI(int(math.Round(dpi)))
 		a.persistSettings()
 	}
-	ui.Text(c, "DPI").TextColor(c.Theme().TextMuted)
+	translatedText(c, "DPI").TextColor(c.Theme().TextMuted)
 }
 
 // notificationsGroup holds the failure-notification switch; it saves on change.
 func (a *bridgeApp) notificationsGroup(c *ui.Context) {
 	groupHeader(c, "Notifications", nil)
 	listGroupInset(c, settingInset, func() {
-		settingRow(c, notifyOnFailureLabel, notifyDetail(a.notifyHealth), func() {
-			if ui.Switch(c, &a.cfg.NotifyOnFailure).Label(notifyOnFailureLabel).Changed() {
+		settingRow(c, notifyOnFailureLabel, localizedNotifyDetail(c.Locale(), a.notifyHealth), func() {
+			if ui.Switch(c, &a.cfg.NotifyOnFailure).Label(localize(c.Locale(), notifyOnFailureLabel)).Changed() {
 				a.notifyOnFailureChanged()
 			}
 		})
 	})
+}
+
+func localizedNotifyDetail(locale string, r notificationStatusReader) string {
+	if r == nil {
+		return localize(locale, notifyOnFailureDetail)
+	}
+	switch r.Status() {
+	case notificationsBlocked:
+		return localizeFormat(locale, "Windows is blocking notifications for %s. Allow them in Windows Settings > System > Notifications.", appTitle)
+	case notificationsUnsupported:
+		return localize(locale, notifyUnsupportedDetail)
+	default:
+		return localize(locale, notifyOnFailureDetail)
+	}
 }
 
 // notifyDetail is the explanation under the notification switch: the
@@ -118,7 +152,7 @@ func (a *bridgeApp) historyGroup(c *ui.Context) {
 	groupHeader(c, "History", nil)
 	listGroupInset(c, settingInset, func() {
 		settingRow(c, keepJobHistoryLabel, keepJobHistoryDetail, func() {
-			if ui.Switch(c, &a.cfg.KeepJobHistory).Label(keepJobHistoryLabel).Changed() {
+			if ui.Switch(c, &a.cfg.KeepJobHistory).Label(localize(c.Locale(), keepJobHistoryLabel)).Changed() {
 				a.keepJobHistoryChanged()
 			}
 		})

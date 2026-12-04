@@ -77,7 +77,11 @@ func statusDot(c *ui.Context, l level) {
 
 // captionText is the small secondary text used for details and captions.
 func captionText(c *ui.Context, text string, color ui.Color) ui.Element {
-	return ui.Text(c, text).FontSize(captionFontSize).TextColor(color)
+	return translatedText(c, text).FontSize(captionFontSize).TextColor(color)
+}
+
+func translatedText(c *ui.Context, text string) ui.Element {
+	return ui.Text(c, localize(c.Locale(), text))
 }
 
 // groupHeader and groupFooter are the small secondary captions above and
@@ -156,7 +160,7 @@ func settingRow(c *ui.Context, title, detail string, control func()) {
 func settingRowDetails(c *ui.Context, title string, details, control func()) {
 	ui.Row(c.Key(title)).Gap(rowGap).Padding(rowPaddingV, rowPaddingH).MinHeight(settingRowMinHeight).Children(func() {
 		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, title)
+			translatedText(c, title)
 			details()
 		})
 		ui.Row(c).Gap(controlGap).Shrink(0).Children(control)
@@ -167,7 +171,7 @@ func settingRowDetails(c *ui.Context, title string, details, control func()) {
 // value at the trailing edge in secondary text.
 func valueRow(c *ui.Context, label, value string) {
 	ui.Row(c).Gap(rowGap).Padding(rowPaddingV, rowPaddingH).MinHeight(settingRowMinHeight).Children(func() {
-		ui.Text(c, label).SingleLine().Shrink(0)
+		translatedText(c, label).SingleLine().Shrink(0)
 		ui.Text(c, value).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End).
 			Selectable().Tooltip(value)
 	})
@@ -184,7 +188,7 @@ func infoButton(c *ui.Context, label, tip string) bool {
 func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) bool {
 	clicked := false
 	ui.Toolbar(c, func() {
-		clicked = ui.Button(c, "").Label(label).Tooltip(tip).Children(func() {
+		clicked = ui.Button(c, "").Label(localize(c.Locale(), label)).Tooltip(localize(c.Locale(), tip)).Children(func() {
 			ui.Icon(c, icon).FontSize(iconButtonIconSize)
 		}).Clicked()
 	}).Shrink(0)
@@ -196,8 +200,8 @@ func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) bool {
 func emptyState(c *ui.Context, icon *ui.SVG, title, body string, action func()) {
 	ui.Column(c).Grow(1).Center().Gap(controlGap).Padding(emptyStatePadding).Children(func() {
 		iconTileSized(c, icon, tileGray, emptyStateIconSize)
-		ui.Text(c, title).FontSize(titleFontSize).Bold().Margin(controlGap, 0, 0, 0)
-		ui.Text(c, body).TextColor(c.Theme().TextMuted).MaxWidth(emptyStateBodyWidth).TextAlign(ui.Center)
+		translatedText(c, title).FontSize(titleFontSize).Bold().Margin(controlGap, 0, 0, 0)
+		translatedText(c, body).TextColor(c.Theme().TextMuted).MaxWidth(emptyStateBodyWidth).TextAlign(ui.Center)
 		if action != nil {
 			groupSpacer(c)
 			action()

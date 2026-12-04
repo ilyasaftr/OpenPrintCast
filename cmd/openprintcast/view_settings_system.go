@@ -16,7 +16,7 @@ func (a *bridgeApp) startupGroup(c *ui.Context) {
 	groupHeader(c, "Startup", nil)
 	listGroupInset(c, settingInset, func() {
 		settingRow(c, startWithWindowsLabel, startWithWindowsDetail, func() {
-			if ui.Switch(c, &a.openAtLogin).Label(startWithWindowsLabel).Changed() {
+			if ui.Switch(c, &a.openAtLogin).Label(localize(c.Locale(), startWithWindowsLabel)).Changed() {
 				a.openAtLoginChanged(c)
 			}
 		})
@@ -35,7 +35,7 @@ func (a *bridgeApp) diagnosticsGroup(c *ui.Context) {
 	groupHeader(c, "Diagnostics", nil)
 	listGroupInset(c, settingInset, func() {
 		settingRow(c, verboseLoggingLabel, verboseLoggingDetail, func() {
-			if ui.Switch(c, &a.cfg.VerboseLogging).Label(verboseLoggingLabel).Changed() {
+			if ui.Switch(c, &a.cfg.VerboseLogging).Label(localize(c.Locale(), verboseLoggingLabel)).Changed() {
 				a.verboseLoggingChanged()
 			}
 		})

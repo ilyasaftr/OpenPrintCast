@@ -56,7 +56,7 @@ func (a *bridgeApp) viewHeader(c *ui.Context) {
 		}
 		ui.Column(c).Gap(captionTextGap).Grow(1).Children(func() {
 			ui.Text(c, appTitle).FontSize(headlineFontSize).Bold()
-			ui.Text(c, appTagline).TextColor(t.TextMuted).SingleLine().Tooltip(appTagline)
+			translatedText(c, appTagline).TextColor(t.TextMuted).SingleLine().Tooltip(localize(c.Locale(), appTagline))
 		})
 		a.statusPill(c)
 		a.pauseButton(c)
@@ -69,8 +69,8 @@ func (a *bridgeApp) statusPill(c *ui.Context) {
 	text, lvl := a.status()
 	ui.Row(c).Gap(pillGap).Padding(pillPaddingV, pillPaddingH).Radius(fullyRounded).Background(t.Surface).Border(hairline, t.Border).Children(func() {
 		a.statusMarker(c, lvl)
-		ui.Text(c, text).SingleLine()
-	}).Label("Status: " + text)
+		translatedText(c, localizedStatus(c.Locale(), text)).SingleLine()
+	}).Label(localize(c.Locale(), "Status") + ": " + localizedStatus(c.Locale(), text))
 }
 
 // statusMarker is the pill's symbol: a dot, or, while the network check
@@ -88,10 +88,10 @@ func (a *bridgeApp) statusMarker(c *ui.Context, lvl level) {
 // Both have one width, so the status pill beside them does not move.
 func (a *bridgeApp) pauseButton(c *ui.Context) {
 	if a.paused {
-		if ui.PrimaryButton(c, "Resume").Width(pauseButtonWidth).Clicked() {
+		if ui.PrimaryButton(c, localize(c.Locale(), "Resume")).Width(pauseButtonWidth).Clicked() {
 			a.setPaused(false)
 		}
-	} else if ui.Button(c, "Pause").Width(pauseButtonWidth).Clicked() {
+	} else if ui.Button(c, localize(c.Locale(), "Pause")).Width(pauseButtonWidth).Clicked() {
 		a.setPaused(true)
 	}
 }
@@ -107,6 +107,6 @@ func (a *bridgeApp) viewBanner(c *ui.Context) {
 	ui.Row(c).Gap(bannerGap).Padding(bannerPaddingV, bannerPaddingH).Radius(t.Radius).Background(t.Surface).
 		Border(hairline, levelColor(t, lvl)).Children(func() {
 		statusDot(c, lvl)
-		ui.Text(c, msg).Grow(1)
+		translatedText(c, msg).Grow(1)
 	})
 }

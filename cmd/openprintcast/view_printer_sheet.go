@@ -43,7 +43,7 @@ func (a *bridgeApp) commitPrinterSheet(c *ui.Context, p *core.PrinterInfo) {
 	orderPrinters(a.printers)
 	a.printersChanged()
 	if nowHidden {
-		c.Toast(name + " is now hidden. Turn on Show virtual printers to see it.")
+		c.Toast(localizeFormat(c.Locale(), "%s is now hidden. Turn on Show virtual printers to see it.", name))
 	}
 }
 
@@ -63,7 +63,7 @@ func (a *bridgeApp) viewPrinterDialog(c *ui.Context) {
 	commit := false
 	ui.Modal(c, &a.printerDialogOpen, func() {
 		a.sheetHeader(c, p)
-		ui.Segmented(c.Key("sheet-tab"), &a.sheetTab, "General", "Supply Levels").Margin(sectionGap, 0, controlGap, 0)
+		ui.Segmented(c.Key("sheet-tab"), &a.sheetTab, localize(c.Locale(), "General"), localize(c.Locale(), "Supply Levels")).Margin(sectionGap, 0, controlGap, 0)
 		// The tab content scrolls when the window is too small for it, so
 		// the buttons underneath stay reachable on the smallest windows.
 		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Children(func() {
@@ -83,7 +83,7 @@ func (a *bridgeApp) viewPrinterDialog(c *ui.Context) {
 		if a.sheetButtons(c, nameErr) {
 			commit = true
 		}
-	}).Width(printerSheetWidth).Label("Name and Location for " + p.WindowsName)
+	}).Width(printerSheetWidth).Label(localize(c.Locale(), "Name and Location") + " for " + p.WindowsName)
 	if commit {
 		a.commitPrinterSheet(c, p)
 	}
@@ -95,7 +95,7 @@ func (a *bridgeApp) sheetHeader(c *ui.Context, p *core.PrinterInfo) {
 	ui.Row(c).Gap(rowGap).Children(func() {
 		printerTile(c, p)
 		ui.Column(c).Gap(captionTextGap).Grow(1).Children(func() {
-			ui.Text(c, "Name and Location").FontSize(titleFontSize).Bold().SingleLine()
+			translatedText(c, "Name and Location").FontSize(titleFontSize).Bold().SingleLine()
 			ui.Text(c, p.WindowsName).TextColor(t.TextMuted).SingleLine()
 		})
 	})
@@ -105,7 +105,7 @@ func (a *bridgeApp) sheetHeader(c *ui.Context, p *core.PrinterInfo) {
 // reports whether Enter was pressed in an input with a valid name.
 func (a *bridgeApp) sheetFields(c *ui.Context, p *core.PrinterInfo, nameErr string) (submitted bool) {
 	ui.Column(c).Gap(sectionGap).Children(func() {
-		ui.Field(c, "Name on devices", func() {
+		ui.Field(c, localize(c.Locale(), "Name on devices"), func() {
 			in := ui.TextInput(c, &a.draftName).Placeholder(p.WindowsName)
 			// Focus is given one frame after opening, not on the frame the
 			// sheet is born: focus that moves on the born frame is what the
@@ -120,9 +120,9 @@ func (a *bridgeApp) sheetFields(c *ui.Context, p *core.PrinterInfo, nameErr stri
 			if in.Submitted() && nameErr == "" {
 				submitted = true
 			}
-		}).Description("Shown on iPhone, iPad, Mac and Android. Leave empty to use the Windows name.").Error(nameErr)
-		ui.Field(c, "Location", func() {
-			in := ui.TextInput(c, &a.draftLocation).Placeholder("For example: Office, 2nd floor")
+		}).Description(localize(c.Locale(), "Shown on iPhone, iPad, Mac and Android. Leave empty to use the Windows name.")).Error(localize(c.Locale(), nameErr))
+		ui.Field(c, localize(c.Locale(), "Location"), func() {
+			in := ui.TextInput(c, &a.draftLocation).Placeholder(localize(c.Locale(), "For example: Office, 2nd floor"))
 			if in.Submitted() && nameErr == "" {
 				submitted = true
 			}
@@ -137,10 +137,10 @@ func (a *bridgeApp) sheetFields(c *ui.Context, p *core.PrinterInfo, nameErr stri
 // keyboard and screen reader, which hear the reason as its description.
 func (a *bridgeApp) sheetButtons(c *ui.Context, nameErr string) (done bool) {
 	ui.Row(c).Gap(controlGap).Justify(ui.End).Margin(sheetButtonsTop, 0, 0, 0).Children(func() {
-		if ui.Button(c, "Cancel").Clicked() {
+		if ui.Button(c, localize(c.Locale(), "Cancel")).Clicked() {
 			a.printerDialogOpen = false
 		}
-		button := ui.PrimaryButton(c, "Done").AccessDisabled(nameErr != "")
+		button := ui.PrimaryButton(c, localize(c.Locale(), "Done")).AccessDisabled(nameErr != "")
 		if nameErr != "" {
 			button.Description(nameErr)
 		}

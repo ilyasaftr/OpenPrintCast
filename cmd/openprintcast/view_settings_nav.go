@@ -32,7 +32,7 @@ type settingsSection struct {
 // settingsSections lists the sections in sidebar order.
 func (a *bridgeApp) settingsSections() []settingsSection {
 	return []settingsSection{
-		{sectionGeneral, "General", slidersIcon, []func(*ui.Context){a.startupGroup, a.notificationsGroup, a.historyGroup}},
+		{sectionGeneral, "General", slidersIcon, []func(*ui.Context){a.languageGroup, a.startupGroup, a.notificationsGroup, a.historyGroup}},
 		{sectionPrinting, "Printing", printerIcon, []func(*ui.Context){a.printingSettingsGroup}},
 		{sectionNetwork, "Network", globeIcon, []func(*ui.Context){a.computerGroup, a.networkGroup}},
 		{sectionUpdates, "Updates", downloadIcon, []func(*ui.Context){a.updatesGroup}},
@@ -73,15 +73,16 @@ func (a *bridgeApp) settingsSidebar(c *ui.Context, sections []settingsSection) {
 		for _, s := range sections {
 			a.settingsSidebarItem(c, s, offer && s.id == sectionUpdates)
 		}
-	}).Width(settingsSidebarWidth).Shrink(0).Label("Settings sections")
+	}).Width(settingsSidebarWidth).Shrink(0).Label(localize(c.Locale(), "Settings sections"))
 }
 
 func (a *bridgeApp) settingsSidebarItem(c *ui.Context, s settingsSection, marked bool) {
-	item := ui.SidebarItem(c, s.id, s.icon, s.label)
+	label := localize(c.Locale(), s.label)
+	item := ui.SidebarItem(c, s.id, s.icon, label)
 	if !marked {
 		return
 	}
-	item.Label(tabAccessibleName(tabItem{label: s.label, badge: 1, badgeName: updateBadgeName})).Children(func() {
+	item.Label(tabAccessibleName(tabItem{label: label, badge: 1, badgeName: localizedBadgeName(c.Locale(), updateBadgeName)})).Children(func() {
 		countBadge(c, 1)
 	})
 }

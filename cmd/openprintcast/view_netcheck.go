@@ -31,6 +31,7 @@ func (a *bridgeApp) viewNetworkBanner(c *ui.Context) {
 	if !m.state.Problem() || !ok {
 		return
 	}
+	b = localizedNetworkBanner(c.Locale(), b)
 	a.announceNetworkBanner(c, b)
 	t := c.Theme()
 	ui.Column(c).Gap(controlGap).Padding(bannerPaddingV, bannerPaddingH).Radius(t.Radius).Background(t.Surface).
@@ -57,8 +58,8 @@ func (a *bridgeApp) bannerText(c *ui.Context, b networkBanner) {
 	ui.Row(c).Gap(bannerGap).Children(func() {
 		ui.Icon(c, alertIcon).FontSize(netBannerIconSize).TextColor(t.Warning).Shrink(0)
 		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, b.Headline).Bold()
-			ui.Text(c, b.Body)
+			translatedText(c, b.Headline).Bold()
+			translatedText(c, b.Body)
 		})
 	})
 }
@@ -93,10 +94,11 @@ func remedyLabel(fix reach.Fix) string {
 // ignores clicks, as Scan Again does.
 func (a *bridgeApp) remedyButton(c *ui.Context, fix reach.Fix, primary bool) bool {
 	busy := a.remedyBusy(fix)
+	label := localize(c.Locale(), remedyLabel(fix))
 	if primary {
-		return ui.PrimaryButton(c, remedyLabel(fix)).Busy(busy).AccessDisabled(busy).Clicked()
+		return ui.PrimaryButton(c, label).Busy(busy).AccessDisabled(busy).Clicked()
 	}
-	return ui.Button(c, remedyLabel(fix)).Busy(busy).AccessDisabled(busy).Clicked()
+	return ui.Button(c, label).Busy(busy).AccessDisabled(busy).Clicked()
 }
 
 // remedyBusy reports whether the remedy's work is running.
@@ -132,11 +134,11 @@ func (a *bridgeApp) performRemedy(c *ui.Context, fix reach.Fix) {
 func (a *bridgeApp) bannerSecondary(c *ui.Context, b networkBanner) {
 	m := a.network()
 	ui.Row(c).Gap(controlGap).AlignItems(ui.Start).Margin(0, 0, 0, netBannerIconSize+bannerGap).Children(func() {
-		ui.Collapsible(c, netDetailsLabel, &m.detailsOpen, func() { a.bannerDetails(c) }).Grow(1).MinWidth(0)
+		ui.Collapsible(c, localize(c.Locale(), netDetailsLabel), &m.detailsOpen, func() { a.bannerDetails(c) }).Grow(1).MinWidth(0)
 		if b.Primary != reach.FixNone && a.remedyButton(c, reach.FixNone, false) {
 			a.performRemedy(c, reach.FixNone)
 		}
-		if ui.Button(c, netCopyLabel).Clicked() {
+		if ui.Button(c, localize(c.Locale(), netCopyLabel)).Clicked() {
 			a.copyDiagnostics(c)
 		}
 	})
@@ -157,16 +159,16 @@ func (a *bridgeApp) viewNetworkSheet(c *ui.Context) {
 	}
 	allow := false
 	ui.Modal(c, &m.confirmOpen, func() {
-		ui.Text(c, netSheetTitle).FontSize(titleFontSize).Bold()
-		ui.Text(c, netSheetBody)
-		ui.Text(c, netSheetDetail).TextColor(c.Theme().TextMuted)
+		translatedText(c, netSheetTitle).FontSize(titleFontSize).Bold()
+		translatedText(c, netSheetBody)
+		translatedText(c, netSheetDetail).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(controlGap).Justify(ui.End).Margin(sheetButtonsTop, 0, 0, 0).Children(func() {
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, localize(c.Locale(), "Cancel")).Clicked() {
 				m.confirmOpen = false
 			}
-			allow = ui.PrimaryButton(c, netSheetAllow).Clicked()
+			allow = ui.PrimaryButton(c, localize(c.Locale(), netSheetAllow)).Clicked()
 		})
-	}).Width(netSheetWidth).Label(netSheetTitle)
+	}).Width(netSheetWidth).Label(localize(c.Locale(), netSheetTitle))
 	if allow {
 		m.confirmOpen = false
 		a.applyFirewallFix(true, false)
@@ -182,7 +184,7 @@ func (a *bridgeApp) networkCheckRow(c *ui.Context) {
 		if a.remedyButton(c, reach.FixNone, false) {
 			a.performRemedy(c, reach.FixNone)
 		}
-		if ui.Button(c, netCopyLabel).Clicked() {
+		if ui.Button(c, localize(c.Locale(), netCopyLabel)).Clicked() {
 			a.copyDiagnostics(c)
 		}
 	})
