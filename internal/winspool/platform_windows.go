@@ -19,6 +19,8 @@ var (
 	procStartDocPrinterW   = modWinspool.NewProc("StartDocPrinterW")
 	procWritePrinter       = modWinspool.NewProc("WritePrinter")
 	procEndDocPrinter      = modWinspool.NewProc("EndDocPrinter")
+	procGetJobW            = modWinspool.NewProc("GetJobW")
+	procSetJobW            = modWinspool.NewProc("SetJobW")
 	procClosePrinter       = modWinspool.NewProc("ClosePrinter")
 	procGetPrinterW        = modWinspool.NewProc("GetPrinterW")
 	procGetPrinterDataExW  = modWinspool.NewProc("GetPrinterDataExW")

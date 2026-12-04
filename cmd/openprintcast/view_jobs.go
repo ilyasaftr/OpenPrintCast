@@ -168,10 +168,10 @@ func fullTextOf(text ui.Element, whole string) {
 }
 
 // showsReasonInline reports whether a job's reason goes under its status:
-// in the narrow layout, which has no Details column to hold it, a failed
-// job's reason would otherwise show only as a tooltip.
+// in the narrow layout, which has no Details column, failed and live queue
+// status details would otherwise show only as a tooltip.
 func showsReasonInline(compact bool, job core.JobEntry) bool {
-	return compact && job.Status == core.JobFailed && strings.TrimSpace(job.Reason) != ""
+	return compact && (job.Status == core.JobFailed || job.Status == core.JobPrinting) && strings.TrimSpace(job.Reason) != ""
 }
 
 // jobStatusCell pairs the status symbol with its label, and offers Cancel

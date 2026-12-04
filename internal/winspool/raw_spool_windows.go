@@ -31,13 +31,17 @@ func platformSpool(printer string, data []byte, mime string, settings RenderSett
 
 // spoolRaw sends data to the printer unchanged as a RAW job.
 func spoolRaw(ctx context.Context, printer string, data []byte, mime string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	handle, err := openPrinter(printer)
 	if err != nil {
 		return err
 	}
 	defer closePrinter(handle)
 
-	if err := startRawDocument(handle, printer, mime); err != nil {
+	jobID, err := startRawDocument(handle, printer, mime)
+	if err != nil {
 		return err
 	}
 	result := writeRawChunks(ctx, handle, printer, data)
@@ -47,18 +51,25 @@ func spoolRaw(ctx context.Context, printer string, data []byte, mime string) err
 		result = PlatformError("EndDocPrinter",
 			fmt.Sprintf("printer '%s' failed to finish the job: %s", printer, errno.Error()))
 	}
-	return result
+	if result != nil {
+		if cancelErr := cancelSpoolJob(handle, jobID); cancelErr != nil {
+			componentLogger(componentSpool).Warn("could not cancel incomplete Windows print queue job",
+				"printer", printer, "job_id", jobID, "err", cancelErr)
+		}
+		return result
+	}
+	return waitForSpoolJob(ctx, printer, handle, jobID)
 }
 
 // startRawDocument begins a RAW print job on handle.
-func startRawDocument(handle uintptr, printer, mime string) error {
+func startRawDocument(handle uintptr, printer, mime string) (uint32, error) {
 	titlePtr, err := windows.UTF16PtrFromString(fmt.Sprintf("AirPrint job (%s)", mime))
 	if err != nil {
-		return SpoolError(printer, "cannot encode job title")
+		return 0, SpoolError(printer, "cannot encode job title")
 	}
 	rawPtr, err := windows.UTF16PtrFromString("RAW")
 	if err != nil {
-		return SpoolError(printer, "cannot encode RAW datatype")
+		return 0, SpoolError(printer, "cannot encode RAW datatype")
 	}
 	docInfo := docInfo1W{pDocName: titlePtr, pOutputFile: nil, pDatatype: rawPtr}
 	// StartDocPrinterW returns the job id, 0 on failure.
@@ -68,10 +79,10 @@ func startRawDocument(handle uintptr, printer, mime string) error {
 		uintptr(unsafe.Pointer(&docInfo)),
 	)
 	if jobID == 0 {
-		return PlatformError("StartDocPrinterW",
+		return 0, PlatformError("StartDocPrinterW",
 			fmt.Sprintf("printer '%s' rejected the job: %s", printer, errno.Error()))
 	}
-	return nil
+	return uint32(jobID), nil
 }
 
 // writeRawChunks writes data in RawChunkSize pieces, stopping at the
@@ -79,6 +90,11 @@ func startRawDocument(handle uintptr, printer, mime string) error {
 // a slow write over a busy spooler is fine as long as bytes keep moving.
 func writeRawChunks(ctx context.Context, handle uintptr, printer string, data []byte) error {
 	for offset := 0; offset < len(data); {
+		if ctx != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
 		end := offset + RawChunkSize
 		if end > len(data) {
 			end = len(data)

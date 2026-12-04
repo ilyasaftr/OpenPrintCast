@@ -36,6 +36,13 @@ type ippJob struct {
 	// entryID is the job-log entry of the spooling run, linked when the run
 	// starts so the watchdog can close it out when it aborts the job.
 	entryID string
+	// queueStatusMessage and queueStateReason track the latest Windows job
+	// status while the spooler still owns the job.
+	queueStatusMessage string
+	queueStateReason   string
+	queuePagesPrinted  int
+	queueTotalPages    int
+	queueProgressKnown bool
 }
 
 const pendingJobTimeout = 10 * time.Minute
@@ -207,4 +214,20 @@ func (s *ippJobStore) linkJobEntry(printerID string, id uint32, entryID string) 
 		return
 	}
 	s.ippJobs[i].entryID = entryID
+}
+
+func (s *ippJobStore) updateQueueStatus(printerID string, id uint32, message, reason string, pagesPrinted, totalPages int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.indexOf(printerID, id, jobStateProcessing)
+	if i < 0 {
+		return
+	}
+	s.ippJobs[i].queueStatusMessage = message
+	s.ippJobs[i].queueStateReason = reason
+	if message != "" {
+		s.ippJobs[i].queuePagesPrinted = pagesPrinted
+		s.ippJobs[i].queueTotalPages = totalPages
+		s.ippJobs[i].queueProgressKnown = true
+	}
 }

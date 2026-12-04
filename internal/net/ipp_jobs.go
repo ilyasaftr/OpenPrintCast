@@ -42,8 +42,8 @@ func newIPPJob(req *goipp.Message, printer core.PrinterInfo, host string, port i
 }
 
 func jobStateReason(state int) string {
-	// The bridge's work is complete once Windows accepts the job. This does
-	// not mean that the physical printer has finished printing.
+	// Completion means Windows finished the queue handoff. It does not
+	// guarantee that the physical printer produced the pages.
 	switch state {
 	case jobStateCanceled:
 		return "job-canceled-by-user"
@@ -79,6 +79,9 @@ func jobStateReasons(job ippJob, printer core.PrinterInfo, shared *SharedState) 
 			}
 		}
 	}
+	if job.queueStateReason != "" && !slices.Contains(reasons, job.queueStateReason) {
+		reasons = append(reasons, job.queueStateReason)
+	}
 	if len(reasons) == 0 {
 		return []string{"none"}
 	}
@@ -98,6 +101,15 @@ func ippJobAttrs(job ippJob, printer core.PrinterInfo, host string, port int, sh
 		jobTime("time-at-processing", job.processing),
 		jobTime("time-at-completed", job.completed),
 		intAttr("job-printer-up-time", printerUptime()),
+	}
+	if job.state == jobStateProcessing && job.queueStatusMessage != "" {
+		attrs = append(attrs, stringsAttr("job-state-message", goipp.TagText, job.queueStatusMessage))
+	}
+	if job.queueTotalPages > 0 {
+		attrs = append(attrs, intAttr("job-impressions", job.queueTotalPages))
+	}
+	if job.queueProgressKnown {
+		attrs = append(attrs, intAttr("job-impressions-completed", job.queuePagesPrinted))
 	}
 	return append(attrs, job.template.DeepCopy()...)
 }

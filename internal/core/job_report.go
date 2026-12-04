@@ -1,6 +1,13 @@
 package core
 
-import "context"
+import (
+	"context"
+	"time"
+)
+
+// PrintStallTimeout is the maximum inactivity interval for a print job
+// before the bridge aborts it and asks the Windows spooler to cancel it.
+const PrintStallTimeout = 15 * time.Minute
 
 // PageCounter receives the number of pages in the document being rendered.
 // The renderer calls it the moment the count is known, before the first page
@@ -67,5 +74,30 @@ func ReportProgress(ctx context.Context) {
 	}
 	if f, ok := ctx.Value(progressKey{}).(ProgressReporter); ok {
 		f()
+	}
+}
+
+// QueueStatusReporter receives the latest Windows queue status and page
+// counters while the spooler owns the job.
+type QueueStatusReporter func(message, ippReason string, pagesPrinted, totalPages int)
+
+type queueStatusKey struct{}
+
+// WithQueueStatusReporter makes ReportQueueStatus call f.
+func WithQueueStatusReporter(ctx context.Context, f QueueStatusReporter) context.Context {
+	if f == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, queueStatusKey{}, f)
+}
+
+// ReportQueueStatus publishes the current spooler status when a reporter is
+// present. Empty values clear a previous status without clearing page counts.
+func ReportQueueStatus(ctx context.Context, message, ippReason string, pagesPrinted, totalPages int) {
+	if ctx == nil {
+		return
+	}
+	if f, ok := ctx.Value(queueStatusKey{}).(QueueStatusReporter); ok {
+		f(message, ippReason, pagesPrinted, totalPages)
 	}
 }

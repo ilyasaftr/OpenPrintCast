@@ -17,19 +17,20 @@ const (
 	// is in the spirit of CUPS' MaxJobTime stuck-job cancellation
 	// (cupsd.conf, default three hours of total job time), tightened
 	// because inactivity is a far stronger signal than elapsed time.
-	stuckJobTimeout = 15 * time.Minute
+	stuckJobTimeout = core.PrintStallTimeout
 	// watchdogInterval is how often the watchdog scans in-flight jobs.
 	watchdogInterval = 30 * time.Second
 )
 
 // stuckJob is a processing job the watchdog declared wedged.
 type stuckJob struct {
-	printerID string
-	id        uint32
-	user      string
-	entryID   string
-	elapsed   time.Duration
-	idle      time.Duration
+	printerID          string
+	id                 uint32
+	user               string
+	entryID            string
+	queueStatusMessage string
+	elapsed            time.Duration
+	idle               time.Duration
 }
 
 // abortStuckIPPJobs aborts every processing job whose progress heartbeat
@@ -58,12 +59,13 @@ func (s *ippJobStore) abortStuckIPPJobs(now time.Time) []stuckJob {
 			continue
 		}
 		stuck = append(stuck, stuckJob{
-			printerID: job.printerID,
-			id:        job.id,
-			user:      job.user,
-			entryID:   job.entryID,
-			elapsed:   now.Sub(job.processing),
-			idle:      idle,
+			printerID:          job.printerID,
+			id:                 job.id,
+			user:               job.user,
+			entryID:            job.entryID,
+			queueStatusMessage: job.queueStatusMessage,
+			elapsed:            now.Sub(job.processing),
+			idle:               idle,
 		})
 		job.stopTimer()
 		s.discardDocument(job)
@@ -86,11 +88,16 @@ func watchdogLoop(ctx context.Context, shared *SharedState) {
 			for _, job := range shared.abortStuckIPPJobs(now) {
 				componentLogger(componentSpool).Error("print job aborted: no progress, the Windows print pipeline appears stuck",
 					"printer", job.printerID, "job", job.id, "user", job.user,
-					"elapsed", job.elapsed.Round(time.Second), "idle", job.idle.Round(time.Second))
+					"elapsed", job.elapsed.Round(time.Second), "idle", job.idle.Round(time.Second),
+					"queue_status", job.queueStatusMessage)
 				// The wedged worker never reaches its own finish, so the
 				// watchdog closes the visible history entry for it.
 				if job.entryID != "" {
-					shared.Jobs.Update(job.entryID, core.JobFailed, "aborted: the print pipeline made no progress")
+					reason := "aborted: the print pipeline made no progress"
+					if job.queueStatusMessage != "" {
+						reason = "aborted: the Windows queue made no progress; last status: " + job.queueStatusMessage
+					}
+					shared.Jobs.Update(job.entryID, core.JobFailed, reason)
 				}
 			}
 		}

@@ -72,3 +72,34 @@ func TestReportProgressWithoutReporterIsSilent(t *testing.T) {
 	ReportProgress(nilContext)
 	ReportProgress(WithProgressReporter(context.Background(), nil))
 }
+
+func TestReportQueueStatusCallsReporter(t *testing.T) {
+	var messages []string
+	var reasons []string
+	var pagesPrinted, totalPages []int
+	ctx := WithQueueStatusReporter(context.Background(), func(message, reason string, printed, total int) {
+		messages = append(messages, message)
+		reasons = append(reasons, reason)
+		pagesPrinted = append(pagesPrinted, printed)
+		totalPages = append(totalPages, total)
+	})
+	ReportQueueStatus(ctx, "Windows queue: printing (2/5 pages)", "", 2, 5)
+	ReportQueueStatus(ctx, "", "", 0, 0)
+	if len(messages) != 2 || messages[0] != "Windows queue: printing (2/5 pages)" || messages[1] != "" {
+		t.Fatalf("messages = %v", messages)
+	}
+	if len(reasons) != 2 || reasons[0] != "" || reasons[1] != "" {
+		t.Fatalf("reasons = %v", reasons)
+	}
+	if len(pagesPrinted) != 2 || pagesPrinted[0] != 2 || pagesPrinted[1] != 0 ||
+		len(totalPages) != 2 || totalPages[0] != 5 || totalPages[1] != 0 {
+		t.Fatalf("page counters = %v/%v", pagesPrinted, totalPages)
+	}
+}
+
+func TestReportQueueStatusWithoutReporterIsSilent(t *testing.T) {
+	ReportQueueStatus(context.Background(), "waiting", "", 0, 0)
+	var nilContext context.Context
+	ReportQueueStatus(nilContext, "waiting", "", 0, 0)
+	ReportQueueStatus(WithQueueStatusReporter(context.Background(), nil), "waiting", "", 0, 0)
+}

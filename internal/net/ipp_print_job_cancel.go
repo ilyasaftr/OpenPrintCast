@@ -20,6 +20,7 @@ func (r *printJobRun) track() {
 	r.useDirectContext()
 	r.countPages()
 	r.watchProgress()
+	r.watchQueueStatus()
 	if r.reserved != nil {
 		r.shared.linkJobEntry(r.printer.ID, r.reserved.id, r.entry.ID)
 	}

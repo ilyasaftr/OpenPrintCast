@@ -106,8 +106,15 @@ func (r *printJobRun) finish(outcome core.JobStatus, status goipp.Status) *goipp
 // record updates the in-flight entry, or appends the final entry when the
 // job was never logged or its entry is gone from the log.
 func (r *printJobRun) record() {
-	if r.logged && r.shared.Jobs.Update(r.entry.ID, r.entry.Status, r.entry.Reason) {
-		return
+	if r.logged {
+		if r.shared.Jobs.Update(r.entry.ID, r.entry.Status, r.entry.Reason) {
+			return
+		}
+		for _, existing := range r.shared.Jobs.List() {
+			if existing.ID == r.entry.ID {
+				return
+			}
+		}
 	}
 	r.shared.Jobs.Push(r.entry)
 }

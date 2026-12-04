@@ -67,6 +67,7 @@ type gdiPrintJob struct {
 	defaultMonochrome bool
 	pdfDriver         bool
 	prerotated        bool
+	spoolJobID        uint32
 	info              docInfoW
 	started           bool
 	completed         bool
@@ -135,6 +136,7 @@ func (j *gdiPrintJob) startDocument() error {
 	if int32(result) <= 0 {
 		return gdiError("StartDocW", errno)
 	}
+	j.spoolJobID = uint32(result)
 	j.started = true
 	core.ReportProgress(j.ctx)
 	return nil
@@ -211,9 +213,14 @@ func spoolRendered(printer string, data []byte, mime string, settings RenderSett
 	if err := job.run(data); err != nil {
 		return err
 	}
+	if !job.pdfDriver && job.spoolJobID != 0 {
+		if err := waitForSpoolJobByName(ctx, printer, job.spoolJobID); err != nil {
+			return err
+		}
+	}
 	// EndDoc has returned: Windows accepted every page into the queue, so
-	// the job now lives or dies downstream of the bridge.
-	componentLogger(componentSpool).Info("print job handed to the windows print queue",
+	// the queue monitor has observed the Windows job finish its handoff.
+	componentLogger(componentSpool).Info("windows print queue completed the job handoff",
 		"printer", printer, "elapsed", time.Since(started).Round(time.Millisecond))
 	return nil
 }

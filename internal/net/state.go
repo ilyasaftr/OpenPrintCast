@@ -115,6 +115,10 @@ func (s *SharedState) receiveIPPDocument(printerID string, id uint32, doc []byte
 	return s.receiveDocument(printerID, id, doc, format, closeJob, cancellable)
 }
 
+func (s *SharedState) updateIPPJobQueueStatus(printerID string, id uint32, message, reason string, pagesPrinted, totalPages int) {
+	s.ippJobStore.updateQueueStatus(printerID, id, message, reason, pagesPrinted, totalPages)
+}
+
 func (s *SharedState) observePrinter(id, config string, state int, reasons string) printerObservation {
 	return s.observations.observe(id, config, state, reasons)
 }

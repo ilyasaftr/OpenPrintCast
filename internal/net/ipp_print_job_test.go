@@ -35,6 +35,24 @@ func TestPrintJobSpoolFailure(t *testing.T) {
 	}
 }
 
+func TestLateSpoolReturnDoesNotDuplicateWatchdogFailure(t *testing.T) {
+	jobs := &core.JobLog{}
+	failed := core.NewJobEntry("printer", "mobile", "doc.pdf", 0)
+	failed.SetStatus(core.JobFailed)
+	failed.Reason = "aborted: the Windows queue made no progress"
+	jobs.Push(failed)
+	run := &printJobRun{
+		shared: &SharedState{Jobs: jobs},
+		entry:  core.JobEntry{ID: failed.ID, Status: core.JobCancelled, Reason: reasonCancelled},
+		logged: true,
+	}
+	run.record()
+	got := jobs.List()
+	if len(got) != 1 || got[0].Status != core.JobFailed || got[0].Reason != failed.Reason {
+		t.Fatalf("jobs after late spool return = %+v, want the original watchdog failure", got)
+	}
+}
+
 func TestPrintJobRejectsUnsupportedFormats(t *testing.T) {
 	shared := testShared()
 	spooler := shared.Spool.(*fakeSpooler)

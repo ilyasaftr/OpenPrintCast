@@ -86,6 +86,16 @@ func TestWatchdogIgnoresOtherStates(t *testing.T) {
 	}
 }
 
+func TestWatchdogCapturesLatestWindowsQueueStatus(t *testing.T) {
+	now := time.Now()
+	s, _ := processingTestStore(t, now.Add(-stuckJobTimeout-time.Minute))
+	s.ippJobs[0].queueStatusMessage = "Windows queue: printer offline (0/5 pages)"
+	stuck := s.abortStuckIPPJobs(now)
+	if len(stuck) != 1 || stuck[0].queueStatusMessage != s.ippJobs[0].queueStatusMessage {
+		t.Fatalf("stuck = %+v, want latest queue status", stuck)
+	}
+}
+
 // Entering processing through Send-Document completion stamps the progress
 // clock, so the watchdog measures inactivity from the spool start even
 // before the first heartbeat.

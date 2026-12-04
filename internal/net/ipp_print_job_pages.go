@@ -46,3 +46,15 @@ func (r *printJobRun) watchProgress() {
 		progress.Store(time.Now().UnixNano())
 	})
 }
+
+func (r *printJobRun) watchQueueStatus() {
+	if r.ctx == nil {
+		return
+	}
+	r.ctx = core.WithQueueStatusReporter(r.ctx, func(message, reason string, pagesPrinted, totalPages int) {
+		r.shared.Jobs.Update(r.entry.ID, core.JobPrinting, message)
+		if r.reserved != nil {
+			r.shared.updateIPPJobQueueStatus(r.printer.ID, r.reserved.id, message, reason, pagesPrinted, totalPages)
+		}
+	})
+}

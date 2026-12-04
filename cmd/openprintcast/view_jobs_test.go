@@ -59,8 +59,9 @@ func TestJobsStatusStaysVisibleInCompactWindow(t *testing.T) {
 	}
 }
 
-func TestShowsReasonInlineOnlyForFailedJobsWithAReasonInCompactLayout(t *testing.T) {
+func TestShowsReasonInlineForFailedAndActiveQueueJobsInCompactLayout(t *testing.T) {
 	failed := core.JobEntry{Status: core.JobFailed, Reason: "Printer is not accepting jobs"}
+	queued := core.JobEntry{Status: core.JobPrinting, Reason: "Windows queue: printer offline"}
 	for _, tc := range []struct {
 		name    string
 		compact bool
@@ -70,6 +71,9 @@ func TestShowsReasonInlineOnlyForFailedJobsWithAReasonInCompactLayout(t *testing
 		{"compact failed with reason", true, failed, true},
 		{"wide layout has a Details column", false, failed, false},
 		{"failed without a reason", true, core.JobEntry{Status: core.JobFailed, Reason: "  "}, false},
+		{"compact printing with queue status", true, queued, true},
+		{"printing without a queue status", true, core.JobEntry{Status: core.JobPrinting}, false},
+		{"wide printing has a Details column", false, queued, false},
 		{"cancelled says so in its label", true, core.JobEntry{Status: core.JobCancelled, Reason: "Cancelled"}, false},
 		{"completed", true, core.JobEntry{Status: core.JobCompleted}, false},
 	} {
