@@ -7,3 +7,8 @@ package winspool
 func platformSupplyTarget(printer string) (snmpTarget, error) {
 	return snmpTarget{}, errNoSupplySource
 }
+
+// printerPortName is unavailable without the Windows print spooler.
+func printerPortName(string) (string, bool) {
+	return "", false
+}
