@@ -14,6 +14,7 @@ type languageChoice struct {
 	label string
 }
 
+// Ordered by total native- and second-language speakers, using the 2025 ranking.
 var languageChoices = []languageChoice{
 	{id: "system", label: "System default"},
 	{id: "en", tag: "en", label: "English"},
@@ -26,6 +27,16 @@ var languageChoices = []languageChoice{
 	{id: "pt", tag: "pt-BR", label: "Português (Brasil)"},
 	{id: "ru", tag: "ru", label: "Русский"},
 	{id: "id", tag: "id", label: "Bahasa Indonesia"},
+	{id: "ur", tag: "ur", label: "اردو"},
+	{id: "de", tag: "de", label: "Deutsch"},
+	{id: "ja", tag: "ja", label: "日本語"},
+	{id: "pcm", tag: "pcm", label: "Naijá (Nigerian Pidgin)"},
+	{id: "arz", tag: "arz", label: "العربية المصرية"},
+	{id: "mr", tag: "mr", label: "मराठी"},
+	{id: "vi", tag: "vi", label: "Tiếng Việt"},
+	{id: "te", tag: "te", label: "తెలుగు"},
+	{id: "ha", tag: "ha", label: "Hausa"},
+	{id: "tr", tag: "tr", label: "Türkçe"},
 }
 
 func normalizeLanguage(id string) string {

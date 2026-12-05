@@ -90,7 +90,9 @@ func TestReceivedCompactLayoutKeepsEveryColumnAndAbbreviates(t *testing.T) {
 	for _, r := range []reader{readerEN24, readerDE, readerJA} {
 		_, tt := newReceivedApp(t, r)
 		tt.SetSize(640, 460)
-		for _, label := range append(receivedLabels(r, compactTimeLayouts), "Received", "Document", "Printer", "Status", "Cancelled") {
+		for _, label := range append(receivedLabels(r, compactTimeLayouts),
+			localize(r.language, "Received"), localize(r.language, "Document"), localize(r.language, "Printer"),
+			localize(r.language, "Status"), localize(r.language, "Cancelled")) {
 			rect, ok := tt.Find(label)
 			if !ok || rect.X < 0 || rect.X+rect.W > 640 {
 				t.Errorf("%s: %q is missing or outside the window: %v", r.name, label, rect)

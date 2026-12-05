@@ -8,15 +8,17 @@ import (
 	"github.com/egoist/mygo/i18n"
 
 	// MyGo's own strings in the app's languages.
+	_ "github.com/egoist/mygo/locales/ja"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 )
 
 //go:embed *.json
 var files embed.FS
 
-// Catalog holds the messages in en, the source language, and ar, bn, es,
-// fr, hi, id, pt-BR, ru and zh-Hans. It is registered with package i18n,
-// which makes its languages the app's.
+// Catalog holds the messages in en, the source language, and ar, arz, bn,
+// de, es, fr, ha, hi, id, ja, mr, pcm, pt-BR, ru, te, tr, ur, vi and
+// zh-Hans. It is registered with package i18n, which makes its languages
+// the app's.
 var Catalog *i18n.Catalog
 
 func init() {

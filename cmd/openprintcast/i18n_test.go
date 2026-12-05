@@ -9,8 +9,11 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/cmd/openprintcast/locales"
 )
 
-func TestLanguageCatalogCoversTheTopTenLocales(t *testing.T) {
-	want := []string{"en", "ar", "bn", "es", "fr", "hi", "id", "pt-BR", "ru", "zh-Hans"}
+func TestLanguageCatalogCoversTheTopTwentyLocales(t *testing.T) {
+	want := []string{
+		"en", "ar", "arz", "bn", "de", "es", "fr", "ha", "hi", "id",
+		"ja", "mr", "pcm", "pt-BR", "ru", "te", "tr", "ur", "vi", "zh-Hans",
+	}
 	got := locales.Catalog.Languages()
 	for i := range got {
 		got[i] = strings.TrimSpace(got[i])
@@ -26,7 +29,7 @@ func TestLanguageCatalogCoversTheTopTenLocales(t *testing.T) {
 		}
 	}
 	if len(choiceTags) != len(want) {
-		t.Fatalf("language choices = %v, want ten locales", choiceTags)
+		t.Fatalf("language choices = %v, want twenty locales", choiceTags)
 	}
 
 	for source, spec := range messageSpecs {
@@ -44,6 +47,9 @@ func TestLanguageCatalogCoversTheTopTenLocales(t *testing.T) {
 				t.Errorf("%s is missing translation for %q", tag, key)
 			}
 		}
+	}
+	if got := locales.Catalog.Format("pcm", messageSpecs["No printers found. Add a printer in Windows Settings, or show virtual printers."].key, nil); got != "No printer dey. Add one for Windows Settings, or show virtual printers." {
+		t.Fatalf("Nigerian Pidgin translation = %q", got)
 	}
 }
 
@@ -68,7 +74,8 @@ func catalogKeys(t *testing.T, path string) map[string]json.RawMessage {
 
 func TestLocaleResolutionAndFormatting(t *testing.T) {
 	for locale, want := range map[string]string{
-		"zh-Hans": "zh", "zh-CN": "zh", "pt-BR": "pt", "id-ID": "id", "de-DE": "en",
+		"zh-Hans": "zh", "zh-CN": "zh", "pt-BR": "pt", "id-ID": "id", "de-DE": "de",
+		"ja-JP": "ja", "arz-EG": "arz",
 	} {
 		if got := languageID(locale); got != want {
 			t.Errorf("languageID(%q) = %q, want %q", locale, got, want)
@@ -97,5 +104,16 @@ func TestLocaleResolutionAndFormatting(t *testing.T) {
 	}
 	if got := normalizeLanguage("not-supported"); got != "system" {
 		t.Fatalf("unsupported language normalized to %q", got)
+	}
+	for _, id := range []string{"ur", "de", "ja", "pcm", "arz", "mr", "vi", "te", "ha", "tr"} {
+		if got := normalizeLanguage(id); got != id {
+			t.Errorf("normalizeLanguage(%q) = %q", id, got)
+		}
+		if got := languageID(id); got != id {
+			t.Errorf("languageID(%q) = %q", id, got)
+		}
+		if got := localeTag(id); got != id {
+			t.Errorf("localeTag(%q) = %q", id, got)
+		}
 	}
 }
