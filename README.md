@@ -27,11 +27,11 @@ there is nothing to install on the device.
 - **Print to Folder.** Save what you print as a PDF in a folder you choose.
 - **Clear status.** Printer status, ink and toner levels, job history, cancel
   and failure details.
-- **Twenty languages.** English, Simplified Chinese, Hindi, Spanish, Arabic,
-  French, Bengali, Portuguese, Russian, Indonesian, Urdu, German, Japanese,
-  Nigerian Pidgin, Egyptian Arabic, Marathi, Vietnamese, Telugu, Hausa and
-  Turkish. By default, the app follows your system language; change it in
-  **Settings > General**.
+- **Multilingual support (20 locales).** English, Simplified Chinese, Hindi,
+  Spanish, Arabic, French, Bengali, Portuguese, Russian, Indonesian, Urdu,
+  German, Japanese, Nigerian Pidgin, Egyptian Arabic, Marathi, Vietnamese,
+  Telugu, Hausa and Turkish. By default, the app follows your system language;
+  change it in **Settings > General**.
 - **Reachability check.** Spots a blocked port or a Public network and fixes the
   firewall in one click.
 - **Native and lightweight.** A single Windows executable written in Go, with a
