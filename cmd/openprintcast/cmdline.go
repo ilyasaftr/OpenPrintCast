@@ -8,7 +8,7 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
 
-// Exit codes of the elevated firewall setup.
+// Exit codes of the elevated helper commands.
 const (
 	exitOK       = 0
 	exitFailed   = 1
@@ -24,11 +24,12 @@ var setupFirewall = func(allowPublic bool) error {
 	return winfw.RunSetup(bridgenet.DefaultPort, allowPublic)
 }
 
-// runCommandLine handles the command lines that are not "start the app":
-// today only the elevated firewall setup. It reports whether the line was
-// handled, and the exit code then. It must run before anything that could
-// turn the process away (the single-instance lock) or start the UI.
+// runCommandLine handles commands that must run before the single-instance
+// lock or UI, such as elevated firewall setup and signed update installation.
 func runCommandLine(args []string) (handled bool, code int) {
+	if handled, code := runMyGoUpdaterCommandLine(args); handled {
+		return handled, code
+	}
 	cmd := winfw.ParseCommand(args)
 	switch {
 	case cmd.Invalid:

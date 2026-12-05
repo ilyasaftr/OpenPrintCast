@@ -81,9 +81,15 @@ suites in CI (not PWG-certified).
 
 Jobs are accepted over unencrypted IPP without authentication, so use a trusted
 network. Supply levels are read from the printer's own address over read-only
-SNMP. The update check sends one HTTPS request to this repository's releases
-and never installs anything. SNMP and automatic update checks can both be turned
-off in Settings.
+SNMP. Update checks and signed update downloads use HTTPS with this
+repository's GitHub Releases. When you choose **Download**, MyGo verifies the
+update signature before installing and restarting the app; an installation in
+Program Files asks Windows for administrator approval. Updates are never
+installed without that user action. SNMP and automatic update checks can both
+be turned off in Settings. Builds predating the MyGo updater need one manual
+update to an updater-enabled installer; subsequent installer updates can be
+installed from the app. Standalone executables continue to use the
+release-page download flow.
 
 ## Build from source
 
@@ -92,8 +98,9 @@ go run ./cmd/openprintcast   # run
 go test ./...                # test
 ```
 
-CI checks amd64 and arm64. Pushing a `v*` tag builds a program and an installer
-(`installer.iss`, Inno Setup) for each.
+CI checks amd64 and arm64. Pushing a `v*` tag builds the program, a signed MyGo
+update archive and manifest, and an installer (`installer.iss`, Inno Setup) for
+each.
 
 ## Built with
 

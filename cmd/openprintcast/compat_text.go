@@ -16,8 +16,6 @@ const (
 	compatSheetTitle   = "Compatibility"
 	compatChecking     = "Checking…"
 	compatNotChecked   = "Not checked"
-	compatReportedSfx  = ": reported"
-	compatMissingSfx   = ": not reported"
 	compatRowLabelHead = "Compatibility of "
 )
 
@@ -67,12 +65,4 @@ func compatibilityDetail(gaps []string) string {
 		names = append(names, r.inline)
 	}
 	return compatExplanation + joinNaturally(names) + ". " + compatNextStep
-}
-
-// requirementStatus is the sheet row text of one requirement.
-func requirementStatus(r compatRequirement, missing bool) string {
-	if missing {
-		return r.title + compatMissingSfx
-	}
-	return r.title + compatReportedSfx
 }

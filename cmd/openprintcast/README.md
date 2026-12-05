@@ -24,9 +24,28 @@ go tool mygo build  # packaged builds, one directory per platform
 ```
 
 `mygo build` writes one directory per platform (see `out` in the
-[configuration docs](https://github.com/egoist/mygo/blob/main/docs/configuration.md)).
-Releases use plain `go build -ldflags "-H windowsgui ..."` instead (see
-`.github/workflows/release.yml`).
+[configuration docs](https://github.com/egoist/mygo/blob/v0.10.0/docs/configuration.md)).
+Releases use `go tool mygo build` to generate the Windows executable, signed
+update archive, and platform manifest. The release workflow then packages the
+MyGo-listed app files and `.mygo-files` with the existing Inno Setup installer
+(`installer.iss`).
+
+## Signed updates
+
+`mygo.json` contains the public update key and GitHub repository. The matching
+private key is kept outside the repository and supplied to release builds as
+the GitHub Actions secret `MYGO_UPDATER_PRIVATE_KEY`; the workflow fails
+rather than publish an unsigned updater release. Generate a replacement pair
+with `go tool mygo keygen -o <private-directory>`. Never commit the private
+key, and keep a secure backup: existing installs accept updates signed only
+with that key.
+
+The current all-users installer uses Program Files, so MyGo installs updates
+through a UAC-approved helper. The unelevated app performs the restart after
+the signed update is installed. Builds that predate the embedded updater need
+one manual update before they can use in-app installation. Keep the app in
+Program Files while the firewall fixer elevates this executable; moving it to
+a user-writable directory requires a separate ACL-protected firewall helper.
 
 ## Notes
 
@@ -42,8 +61,9 @@ Releases use plain `go build -ldflags "-H windowsgui ..."` instead (see
   the tray; Quit comes from the tray menu.
 - Settings > Startup "Start with Windows" calls `mygo.App.SetOpenAtLogin`, a
   per-user `Run` entry on Windows; the app then starts hidden in the tray.
-  The installer's uninstall step removes that entry (it knows the value
-  names mygo uses: the package identifier or the executable name).
+  The first updater-enabled build migrates the legacy executable-name entry
+  to MyGo's package identifier, preserving a Task Manager-disabled state.
+  The installer's uninstall step removes either value name.
 - Logs are structured (`log/slog`) in rolling files
   `%LOCALAPPDATA%\OpenPrintCast\openprintcast-YYYYMMDD.log` (`-2`,
   `-3` after 5 MiB; the 5 newest kept). Settings > Diagnostics "Verbose

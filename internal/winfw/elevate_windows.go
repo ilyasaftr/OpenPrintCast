@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -59,9 +61,40 @@ func (netshRunner) Run(args ...string) (string, error) {
 
 func isElevated() bool { return windows.GetCurrentProcessToken().IsElevated() }
 
+// IsInProgramFiles reports whether path resolves beneath the system's
+// Program Files directory, not a path inferred from a user-overridable env var.
+func IsInProgramFiles(path string) bool {
+	resolvedPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, windows.KF_FLAG_DEFAULT)
+	if err != nil {
+		return false
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(programFiles)
+	if err != nil {
+		return false
+	}
+	resolvedPath = normalizeProtectedPath(resolvedPath)
+	resolvedRoot = strings.TrimRight(normalizeProtectedPath(resolvedRoot), `\`)
+	return strings.HasPrefix(resolvedPath, resolvedRoot+`\`)
+}
+
+func normalizeProtectedPath(path string) string {
+	path = strings.TrimPrefix(filepath.Clean(path), `\\?\`)
+	return strings.ToLower(path)
+}
+
 // runElevated starts this executable with the "runas" verb and args, waits
 // for it and returns its exit code. Declining the prompt is ErrCancelled.
 func runElevated(ctx context.Context, args string) (uint32, error) {
+	return RunElevatedWithTimeout(ctx, args, elevatedRunLimit)
+}
+
+// RunElevatedWithTimeout runs this executable with the "runas" verb and args,
+// and waits for its exit code or until ctx or timeout ends the wait.
+func RunElevatedWithTimeout(ctx context.Context, args string, timeout time.Duration) (uint32, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return 0, err
@@ -71,7 +104,7 @@ func runElevated(ctx context.Context, args string) (uint32, error) {
 		return 0, err
 	}
 	defer windows.CloseHandle(process)
-	return waitForProcess(ctx, process)
+	return waitForProcess(ctx, process, timeout)
 }
 
 func shellExecuteRunAs(file, args string) (windows.Handle, error) {
@@ -96,8 +129,8 @@ func shellExecuteRunAs(file, args string) (windows.Handle, error) {
 }
 
 // waitForProcess waits for the process to end, for ctx, or for the limit.
-func waitForProcess(ctx context.Context, process windows.Handle) (uint32, error) {
-	deadline := time.Now().Add(elevatedRunLimit)
+func waitForProcess(ctx context.Context, process windows.Handle, timeout time.Duration) (uint32, error) {
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()

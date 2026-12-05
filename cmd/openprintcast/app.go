@@ -17,6 +17,10 @@ import (
 // the tag in via -ldflags "-X main.version=..."; dev builds say "dev".
 var version = "dev"
 
+// mygoUpdaterBuild is set only by signed release builds. Source and
+// development builds retain the release-page fallback.
+var mygoUpdaterBuild = "false"
+
 // bridgeApp is the UI-owned model: printer selection, job snapshots, the
 // paused flag, render settings, and the window/tray handles. The IPP
 // server thread never touches it directly; both sides meet in SharedState.
@@ -118,9 +122,13 @@ type bridgeApp struct {
 	// openURL opens the download page (nil: the system shell) and
 	// revealUpdates asks the Settings page to show its Updates section
 	// once, as the tray's Check for Updates does.
-	update        updateService
-	openURL       urlOpener
-	revealUpdates bool
+	update              updateService
+	openURL             urlOpener
+	revealUpdates       bool
+	myGoUpdaterEnabled  bool
+	updateInstallBusy   bool
+	updateInstallFailed bool
+	updateInstallBeta   bool
 
 	// jobHistory records finished jobs across restarts; the Keep job
 	// history switch and Clear Finished act on it (nil: no history).
@@ -133,6 +141,7 @@ type bridgeApp struct {
 	win      *mygo.Window
 	tray     *mygo.Tray
 	quitting bool
+	ctx      context.Context
 	cancel   context.CancelFunc
 }
 
@@ -143,6 +152,7 @@ func newBridgeApp(logs logControl) *bridgeApp {
 	store := newFileConfigStore()
 	cfg := store.Load()
 	cfg.Language = normalizeLanguage(cfg.Language)
+	mygo.Updater.SetPrereleases(cfg.UpdateBeta)
 	mygo.App.SetLocale(localeTag(cfg.Language))
 	applyLoggingConfig(logs, cfg)
 
@@ -156,24 +166,25 @@ func newBridgeApp(logs logControl) *bridgeApp {
 	shared.SetSpooler(backend)
 	history := attachJobHistory(shared.Jobs, jobHistoryPath(), cfg.KeepJobHistory)
 	app := &bridgeApp{
-		printers:         printers,
-		tab:              tabFromName(cfg.LastTab),
-		settingsSection:  sectionIDOrDefault(cfg.LastSettingsSection),
-		paused:           shared.IsPaused(),
-		reversePageOrder: cfg.ReversePageOrder,
-		autoRotateToFit:  cfg.AutoRotateToFit,
-		maxRenderDPI:     cfg.MaxRenderDPI,
-		shared:           shared,
-		canceler:         shared,
-		store:            store,
-		cfg:              cfg,
-		locale:           newLocaleState(localeTag(cfg.Language)),
-		backend:          backend,
-		host:             host,
-		logs:             logs,
-		openPath:         shellOpenPath,
-		startupEntry:     mygoStartupItem{},
-		jobHistory:       history,
+		printers:           printers,
+		tab:                tabFromName(cfg.LastTab),
+		settingsSection:    sectionIDOrDefault(cfg.LastSettingsSection),
+		paused:             shared.IsPaused(),
+		reversePageOrder:   cfg.ReversePageOrder,
+		autoRotateToFit:    cfg.AutoRotateToFit,
+		maxRenderDPI:       cfg.MaxRenderDPI,
+		shared:             shared,
+		canceler:           shared,
+		store:              store,
+		cfg:                cfg,
+		locale:             newLocaleState(localeTag(cfg.Language)),
+		backend:            backend,
+		host:               host,
+		logs:               logs,
+		openPath:           shellOpenPath,
+		startupEntry:       mygoStartupItem{},
+		myGoUpdaterEnabled: canUseMyGoUpdater(),
+		jobHistory:         history,
 	}
 	app.notifyHealth = &notificationHealth{}
 	app.closeHint = trayHint{notifier: systemNotifier{onClick: app.show, health: app.notifyHealth}, locale: app.locale.Locale}

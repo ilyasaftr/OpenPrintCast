@@ -56,13 +56,6 @@ func trayItemsLocalized(locale string, m trayModel, act trayActions) []*mygo.Men
 	}
 }
 
-// pauseItem is the Pause/Resume command. It changes its title with the
-// state and has no checkmark: HIG menus say a toggling item shows one or
-// the other, never both.
-func pauseItem(paused bool, act trayActions) *mygo.MenuItem {
-	return pauseItemLocalized("", paused, act)
-}
-
 func pauseItemLocalized(locale string, paused bool, act trayActions) *mygo.MenuItem {
 	label := trayPauseLabel
 	if paused {
@@ -72,12 +65,6 @@ func pauseItemLocalized(locale string, paused bool, act trayActions) *mygo.MenuI
 		Label: localize(locale, label),
 		Click: func(*mygo.MenuItem, *mygo.Window) { act.togglePaused() },
 	}
-}
-
-// printerItems is one sharing checkbox per printer, or a disabled
-// placeholder when there are none.
-func printerItems(printers []trayPrinter, act trayActions) []*mygo.MenuItem {
-	return printerItemsLocalized("", printers, act)
 }
 
 func printerItemsLocalized(locale string, printers []trayPrinter, act trayActions) []*mygo.MenuItem {

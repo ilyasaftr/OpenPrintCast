@@ -9,8 +9,8 @@ import (
 )
 
 func main() {
-	// The elevated firewall step comes before the lock: it must not be
-	// turned away by the running instance, and it never starts the UI.
+	// Elevated helper commands come before the lock: they must not be turned
+	// away by the running instance, and they never start the UI.
 	if handled, code := runCommandLine(os.Args[1:]); handled {
 		os.Exit(code)
 	}

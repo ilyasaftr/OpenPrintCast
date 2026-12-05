@@ -178,19 +178,6 @@ func supplyRow(c *ui.Context, supply core.Supply) {
 	})
 }
 
-// supplyLevelText renders a level as words; the percent is -1 for levels
-// that are not a number, so the bar stays empty.
-func supplyLevelText(supply core.Supply) (text string, percent int) {
-	percent, ok := supply.Level.Percent()
-	if !ok {
-		return "Unknown", -1
-	}
-	if supply.Receptacle {
-		return fmt.Sprintf("%d%% full", percent), percent
-	}
-	return fmt.Sprintf("%d%%", percent), percent
-}
-
 func localizedSupplyLevelText(locale string, supply core.Supply) (text string, percent int) {
 	percent, ok := supply.Level.Percent()
 	if !ok {
@@ -200,28 +187,6 @@ func localizedSupplyLevelText(locale string, supply core.Supply) (text string, p
 		return localizeFormat(locale, "%d%% full", percent), percent
 	}
 	return fmt.Sprintf("%d%%", percent), percent
-}
-
-// deviceFactsLine joins the facts worth one line each, skipping the ones
-// the device did not tell.
-func deviceFactsLine(serial, firmware string, totalPages int, pagesKnown bool) string {
-	line := ""
-	if serial != "" {
-		line = "Serial number: " + serial
-	}
-	if firmware != "" {
-		if line != "" {
-			line += "\n"
-		}
-		line += "Firmware: " + firmware
-	}
-	if pagesKnown {
-		if line != "" {
-			line += "\n"
-		}
-		line += fmt.Sprintf("Pages printed: %d", totalPages)
-	}
-	return line
 }
 
 func localizedDeviceFactsLine(locale, serial, firmware string, totalPages int, pagesKnown bool) string {

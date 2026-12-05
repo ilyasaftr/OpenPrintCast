@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/updatecheck"
+	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
 
 // downloadFailedText is the toast when the release page cannot be opened.
@@ -80,6 +83,7 @@ func (s appUpdateSettings) SetLastChecked(at time.Time) {
 // autoUpdateCheckChanged applies the automatic-checks switch: it saves the
 // config, then starts or stops the schedule.
 func (a *bridgeApp) autoUpdateCheckChanged() {
+	a.updateInstallFailed = false
 	a.persistSettings()
 	a.updates().AutoCheckChanged()
 }
@@ -87,8 +91,22 @@ func (a *bridgeApp) autoUpdateCheckChanged() {
 // updateBetaChanged applies the beta switch: it saves the config, then
 // re-reads the last feed answer under the new setting.
 func (a *bridgeApp) updateBetaChanged() {
+	if a.updateInstallBusy {
+		a.cfg.UpdateBeta = a.updateInstallBeta
+		return
+	}
+	a.updateInstallFailed = false
 	a.persistSettings()
+	mygo.Updater.SetPrereleases(a.cfg.UpdateBeta)
 	a.updates().IncludeBetaChanged()
+}
+
+func (a *bridgeApp) checkUpdatesNow(now time.Time) {
+	if a.updateInstallBusy {
+		return
+	}
+	a.updateInstallFailed = false
+	a.updates().CheckNow(now)
 }
 
 // openDownload opens the release page in the browser; a failure is logged
@@ -104,10 +122,57 @@ func (a *bridgeApp) openDownload(c *ui.Context, url string) {
 	}
 }
 
+// startUpdateInstall downloads and installs a signed MyGo update off the UI
+// thread. The install action may request UAC for the all-users Program Files
+// installation; the original, unelevated app performs the relaunch.
+func (a *bridgeApp) startUpdateInstall() {
+	if a.updateInstallBusy || !a.myGoUpdaterEnabled {
+		return
+	}
+	a.updateInstallBusy = true
+	a.updateInstallFailed = false
+	a.invalidateWindow()
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	includePrereleases := a.cfg.UpdateBeta
+	a.updateInstallBeta = includePrereleases
+	var err error
+	runOffUIThread(func() {
+		err = safeInstallMyGoUpdate(ctx, includePrereleases)
+	}, func() {
+		if a.quitting {
+			return
+		}
+		a.updateInstallBusy = false
+		switch {
+		case errors.Is(err, errUpdateNoLongerAvailable):
+			componentLogger(componentUpdate).Info("signed update is no longer available")
+			a.checkUpdatesNow(a.currentTime())
+		case errors.Is(err, winfw.ErrCancelled):
+			componentLogger(componentUpdate).Info("update installation cancelled by the user")
+		case errors.Is(err, context.Canceled):
+			componentLogger(componentUpdate).Info("signed update installation cancelled")
+		case err != nil:
+			a.updateInstallFailed = true
+			componentLogger(componentUpdate).Error("signed update installation failed", "err", err)
+		default:
+			mygo.App.Relaunch()
+		}
+		a.invalidateWindow()
+	})
+}
+
 // checkForUpdates is the tray menu's entry point: it shows the Settings
 // page, scrolled to the Updates group, and starts a manual check.
 func (a *bridgeApp) checkForUpdates() {
+	if a.updateInstallBusy {
+		return
+	}
+	a.updateInstallFailed = false
 	a.revealUpdates = true
 	a.showSettings()
-	a.updates().CheckNow(a.currentTime())
+	a.checkUpdatesNow(a.currentTime())
 }

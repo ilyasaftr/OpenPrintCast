@@ -133,6 +133,7 @@ func (a *bridgeApp) registerAppHandlers(cancel context.CancelFunc) {
 // the app quits.
 func (a *bridgeApp) run() error {
 	ctx, cancel := context.WithCancel(context.Background())
+	a.ctx = ctx
 	a.cancel = cancel
 	a.network().ctx = ctx
 	go runServerForever(ctx, a.shared, bridgenet.DefaultPort)

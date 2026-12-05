@@ -3,6 +3,12 @@
   "identifier": "io.github.ilyasaftr.openprintcast",
   "version": "0.0.1",
   "main": ".",
+  "updates": {
+    "publicKey": "pAqnr/hk5u8X8T7XYDN9FQzXl/0Dz2qC8JwN4tmoCWc=",
+    "github": "ilyasaftr/OpenPrintCast",
+    "tagPrefix": "v",
+    "deltas": 0
+  },
   "i18n": {
     "dir": "locales",
     "source": "en"

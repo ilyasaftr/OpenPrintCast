@@ -87,12 +87,15 @@ func (a *bridgeApp) softwareUpdateRow(c *ui.Context, status updateStatus) {
 func (a *bridgeApp) updateDetails(c *ui.Context, status updateStatus) {
 	t := c.Theme()
 	color := t.TextMuted
-	if status.Phase == updateFailed {
+	if status.Phase == updateFailed || a.updateInstallFailed {
 		color = t.Danger
 	}
 	text := localizedUpdateText(c.Locale(), updateStatusLine(status, a.currentTime(), newCLDRDates(c.Locale(), c.Region())))
+	if a.updateInstallFailed {
+		text = localize(c.Locale(), "Failed")
+	}
 	ui.Row(c).Gap(statusCellGap).Children(func() {
-		if status.Phase == updateFailed {
+		if status.Phase == updateFailed || a.updateInstallFailed {
 			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(color).Shrink(0)
 		}
 		translatedText(c, text).TextColor(color).Shrink(1).MinWidth(0)
@@ -116,10 +119,14 @@ func updateStatusLine(status updateStatus, now time.Time, f relativeFormatter) s
 	return strings.Join(parts, " ")
 }
 
-// updateControls are the buttons of the row: Skip This Version and
-// Download… while an update with a link is on offer, else Check Now.
+// updateControls are the buttons of the row: Skip This Version and the
+// install/download action while an update with a link is on offer, else Check Now.
 func (a *bridgeApp) updateControls(c *ui.Context, status updateStatus) {
-	if status.HasUpdate() && !status.Skipped {
+	if a.updateInstallBusy && a.myGoUpdaterEnabled {
+		a.downloadButton(c, status)
+		return
+	}
+	if status.HasUpdate() && !status.Skipped && !a.updateInstallBusy {
 		a.skipButton(c)
 	}
 	if status.CanDownload() {
@@ -129,10 +136,28 @@ func (a *bridgeApp) updateControls(c *ui.Context, status updateStatus) {
 	a.checkNowButton(c, status)
 }
 
-// downloadButton opens the release page of the update on offer.
+// downloadButton installs signed MyGo updates in release builds; other
+// builds keep the release-page fallback.
 func (a *bridgeApp) downloadButton(c *ui.Context, status updateStatus) {
-	if ui.PrimaryButton(c, localize(c.Locale(), downloadLabel)).Tooltip(localize(c.Locale(), downloadTip)).Clicked() {
-		a.openDownload(c, status.Release.URL)
+	var button ui.Element
+	if a.myGoUpdaterEnabled {
+		button = ui.PrimaryButton(c, "").Busy(a.updateInstallBusy).AccessDisabled(a.updateInstallBusy).Children(func() {
+			ui.Row(c).Gap(statusCellGap).Children(func() {
+				if a.updateInstallBusy {
+					ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(localize(c.Locale(), checkNowBusyName))
+				}
+				translatedText(c, downloadLabel).SingleLine()
+			})
+		})
+	} else {
+		button = ui.PrimaryButton(c, localize(c.Locale(), downloadLabel)).Tooltip(localize(c.Locale(), downloadTip))
+	}
+	if button.Clicked() {
+		if a.myGoUpdaterEnabled {
+			a.startUpdateInstall()
+		} else {
+			a.openDownload(c, status.Release.URL)
+		}
 	}
 }
 
@@ -143,6 +168,7 @@ func (a *bridgeApp) skipButton(c *ui.Context) {
 		clicked = ui.Button(c, localize(c.Locale(), skipLabel)).Tooltip(localize(c.Locale(), skipTip)).Clicked()
 	}).Shrink(0)
 	if clicked {
+		a.updateInstallFailed = false
 		a.updates().Skip()
 	}
 }
@@ -169,7 +195,7 @@ func (a *bridgeApp) checkNowButton(c *ui.Context, status updateStatus) {
 		}
 		translatedText(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy || reason != ""))
 	})
-	if button.Clicked() && status.Checkable() {
-		a.updates().CheckNow(c.Now())
+	if button.Clicked() && status.Checkable() && !a.updateInstallBusy {
+		a.checkUpdatesNow(c.Now())
 	}
 }

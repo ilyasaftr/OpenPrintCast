@@ -3,7 +3,7 @@
 ; /DMyAppVersion=... /DMyAppNumericVersion=... ; these defaults only apply to a
 ; manual compile. VersionInfo* require a purely numeric a.b.c.d.
 ; MyArch is the CPU the installer is for, amd64 or arm64; it picks the
-; program file (dist\OpenPrintCast-<arch>.exe), the architectures the setup
+; staged app directory (dist\app-<arch>), the architectures the setup
 ; accepts and the setup file name.
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.1"
@@ -21,14 +21,13 @@
 #endif
 #define MyAppPublisher "ilyasaftr"
 #define MyAppExeName "OpenPrintCast.exe"
-#define MyAppDir "C:\Program Files\OpenPrintCast"
 
 [Setup]
 AppId={{B6701802-1912-48E8-89AB-66A6242ACC1B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={#MyAppDir}
+DefaultDirName={autopf}\OpenPrintCast
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppNumericVersion}
@@ -49,7 +48,8 @@ CloseApplicationsFilter=*OpenPrintCast*
 Name: "firewall"; Description: "Add Windows Firewall rules for AirPrint / IPP (TCP 631 & UDP 5353)"; GroupDescription: "Network Configuration:"
 
 [Files]
-Source: "dist\OpenPrintCast-{#MyArch}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "dist\app-{#MyArch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\.mygo-files-{#MyArch}"; DestDir: "{app}"; DestName: ".mygo-files"; Flags: ignoreversion
 
 [Run]
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OpenPrintCast - IPP (TCP 631)"""; Flags: runhidden waituntilterminated; Tasks: firewall
@@ -64,6 +64,9 @@ Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Open
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OpenPrintCast - mDNS (UDP 5353)"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFirewallMDNS"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OpenPrintCast (IPP)"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAppFirewallIPP"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OpenPrintCast (mDNS)"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAppFirewallMDNS"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.*.old-*"
 
 [Code]
 // Stops the running app (best effort; a no-op when it is not running).

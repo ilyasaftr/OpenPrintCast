@@ -53,6 +53,9 @@ func (a *bridgeApp) startup() startupItem {
 func (a *bridgeApp) onReady() {
 	a.locale.Set(mygo.App.Locale())
 	mygo.App.OnLocaleChanged(a.locale.Set)
+	if err := migrateLegacyStartupEntry(); err != nil {
+		componentLogger(componentApp).Warn("migrate startup entry failed", "err", err)
+	}
 	a.openAtLogin = a.startup().Enabled()
 	a.notifyHealth.ProbeSupport(mygo.NotificationsSupported)
 	a.setupTray()

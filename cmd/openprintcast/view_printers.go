@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
@@ -137,11 +136,6 @@ func (a *bridgeApp) filterPrinters() (shown []*core.PrinterInfo, visible int) {
 		}
 	}
 	return shown, visible
-}
-
-// sharedSummary is the "1 of 2 shared" caption of the printers group.
-func sharedSummary(shared, total int) string {
-	return fmt.Sprintf("%d of %d shared", shared, total)
 }
 
 // emptyPrintersMessage explains an empty printer list: either nothing

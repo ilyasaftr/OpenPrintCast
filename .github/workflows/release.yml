@@ -19,8 +19,8 @@ env:
 # it, and publish checksums them and makes it public only when every build
 # succeeded. The files travel through the release itself, never through
 # Actions artifact storage, whose account-wide quota is shared with other
-# repositories. Manual runs (no tag) build the same files and keep them as an
-# artifact for a week.
+# repositories. Manual runs (no tag) build the executable and installer
+# without the production signing key, then keep them as an artifact for a week.
 jobs:
   prepare:
     name: prepare
@@ -49,9 +49,9 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           if [ "$IS_TAG" = true ]; then
-            re='^v([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z.-]+))?(\+[0-9A-Za-z.-]+)?$'
+            re='^v([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z.-]+))?$'
             if ! [[ $REF_NAME =~ $re ]]; then
-              echo "::error::Tag '$REF_NAME' is not vMAJOR.MINOR.PATCH[-prerelease]"
+              echo "::error::Tag '$REF_NAME' is not vMAJOR.MINOR.PATCH[-prerelease]; build metadata is unsupported"
               exit 1
             fi
             major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]} pre_part=${BASH_REMATCH[5]}
@@ -85,7 +85,12 @@ jobs:
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; its files are replaced."
+            draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+            if [ "$draft" != true ]; then
+              echo "::error::Release $TAG is already published; refusing to replace live update assets."
+              exit 1
+            fi
+            echo "Draft release $TAG already exists; refreshing its files."
             exit 0
           fi
           {
@@ -96,7 +101,8 @@ jobs:
             echo "**Downloads** (amd64 is for Intel and AMD processors, arm64 for ARM processors)"
             echo "- \`OpenPrintCast-Setup-$VERSION-<arch>.exe\`: installer. Installs for all users (needs administrator rights) and can add the optional Windows Firewall rules."
             echo "- \`OpenPrintCast-<arch>.exe\`: standalone program. No installation; runs from any folder."
-            echo "- \`SHA256SUMS.txt\`: SHA-256 checksums of every .exe."
+            echo "- Signed MyGo update archives and manifests let updater-enabled builds download, verify, install, and restart from the app. Program Files installs ask for administrator approval."
+            echo "- \`SHA256SUMS.txt\`: SHA-256 checksums of the executables, signed archives, and manifests."
           } > notes.md
           flags=(--draft --verify-tag --title "$TAG" --notes-file notes.md --generate-notes)
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
@@ -117,6 +123,7 @@ jobs:
       APP_VERSION: ${{ needs.prepare.outputs.version }}
       APP_NUMERIC_VERSION: ${{ needs.prepare.outputs.numeric }}
       ARCH: ${{ matrix.arch }}
+      IS_RELEASE: ${{ needs.prepare.outputs.is-tag }}
       INSTALLER_NAME: OpenPrintCast-Setup-${{ needs.prepare.outputs.version }}-${{ matrix.arch }}.exe
       OPENPRINTCAST_TEST_PDF_PRINTER: "Microsoft Print to PDF"
     steps:
@@ -143,11 +150,78 @@ jobs:
           GOARCH: arm64
         run: go vet ./...
 
-      - name: Build the program (pure Go, no cgo, no console window)
+      - name: Set the MyGo release version
+        shell: pwsh
+        working-directory: cmd/openprintcast
+        run: |
+          $path = Join-Path $env:GITHUB_WORKSPACE 'cmd/openprintcast/mygo.json'
+          $config = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+          $config.version = $env:APP_VERSION
+          $json = $config | ConvertTo-Json -Depth 100
+          [System.IO.File]::WriteAllText($path, $json, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Build the program and release updater artifacts
+        shell: pwsh
+        working-directory: cmd/openprintcast
         env:
-          GOOS: windows
-          GOARCH: ${{ matrix.arch }}
-        run: go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=v${{ env.APP_VERSION }} -X main.updateFeedURL=https://api.github.com/repos/${{ github.repository }}/releases" -o "dist/OpenPrintCast-${{ matrix.arch }}.exe" ./cmd/openprintcast
+          MYGO_UPDATER_PRIVATE_KEY: ${{ needs.prepare.outputs.is-tag == 'true' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+          IS_RELEASE: ${{ needs.prepare.outputs.is-tag }}
+          CGO_ENABLED: "0"
+          MYGO_LDFLAGS: -X main.version=v${{ env.APP_VERSION }} -X main.updateFeedURL=https://api.github.com/repos/${{ github.repository }}/releases -X main.mygoUpdaterBuild=${{ needs.prepare.outputs.is-tag }}
+        run: |
+          if ($env:IS_RELEASE -eq 'true' -and [string]::IsNullOrWhiteSpace($env:MYGO_UPDATER_PRIVATE_KEY)) {
+            throw 'The MYGO_UPDATER_PRIVATE_KEY Actions secret is required for signed releases.'
+          }
+          $out = Join-Path $env:GITHUB_WORKSPACE 'dist/mygo'
+          go tool mygo build -platform "windows/$env:ARCH" -o $out -skip-installer
+          if ($LASTEXITCODE -ne 0) { throw "MyGo build failed ($LASTEXITCODE)" }
+
+          $mygoDir = Join-Path $out "windows-$env:ARCH"
+          $exe = Join-Path $mygoDir 'OpenPrintCast.exe'
+          $fileList = Join-Path $mygoDir '.mygo-files'
+          $manifest = Join-Path $mygoDir "update-windows-$env:ARCH.json"
+          $archives = @(Get-ChildItem -LiteralPath $mygoDir -File -Filter "*-windows-$env:ARCH.tar.gz")
+          if (-not (Test-Path -LiteralPath $exe)) { throw "MyGo executable not found: $exe" }
+          if (-not (Test-Path -LiteralPath $fileList)) { throw "MyGo install file list not found: $fileList" }
+          if ($env:IS_RELEASE -eq 'true') {
+            if (-not (Test-Path -LiteralPath $manifest)) { throw "Signed update manifest not found: $manifest" }
+            if ($archives.Count -ne 1) { throw "Expected one signed update archive, found $($archives.Count)" }
+            $manifestData = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+            if ($manifestData.version -ne $env:APP_VERSION) {
+              throw "Manifest version '$($manifestData.version)' does not match '$env:APP_VERSION'."
+            }
+            if ([string]::IsNullOrWhiteSpace($manifestData.signature) -or [string]::IsNullOrWhiteSpace($manifestData.url)) {
+              throw 'Signed update manifest is missing its signature or archive URL.'
+            }
+            $releasePrefix = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$($env:APP_VERSION)/"
+            if (-not $manifestData.url.StartsWith($releasePrefix, [StringComparison]::OrdinalIgnoreCase) -or
+                -not $manifestData.url.EndsWith("/$($archives[0].Name)", [StringComparison]::OrdinalIgnoreCase)) {
+              throw "Manifest URL does not point to this tag's signed archive: $($manifestData.url)"
+            }
+          }
+
+          $dist = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          $appDir = Join-Path $dist "app-$env:ARCH"
+          New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+          foreach ($name in Get-Content -LiteralPath $fileList -Encoding utf8) {
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            if ($name -in @('.', '..', '.mygo-files') -or $name.Contains('/') -or $name.Contains('\')) {
+              throw "Invalid MyGo install entry: $name"
+            }
+            $source = Join-Path $mygoDir $name
+            if (-not (Test-Path -LiteralPath $source)) { throw "MyGo install entry is missing: $name" }
+            Copy-Item -LiteralPath $source -Destination $appDir -Recurse -Force
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $appDir 'OpenPrintCast.exe'))) {
+            throw 'The staged MyGo application does not contain OpenPrintCast.exe.'
+          }
+          Copy-Item -LiteralPath $exe -Destination (Join-Path $dist "OpenPrintCast-$env:ARCH.exe")
+          Copy-Item -LiteralPath $fileList -Destination (Join-Path $dist ".mygo-files-$env:ARCH")
+          if ($env:IS_RELEASE -eq 'true') {
+            Copy-Item -LiteralPath $manifest -Destination $dist
+            Copy-Item -LiteralPath $archives[0].FullName -Destination $dist
+          }
+          if ((Get-Item -LiteralPath $exe).Length -le 1MB) { throw 'The MyGo executable is suspiciously small.' }
 
       # The windows image ships Inno Setup (6.7.1 in image 20261116.370.1), but
       # the version changes with image updates. Use it only if it is exactly the
@@ -196,7 +270,14 @@ jobs:
       - name: List the build output
         shell: pwsh
         run: |
-          $rows = foreach ($name in @("OpenPrintCast-$($env:ARCH).exe", $env:INSTALLER_NAME)) {
+          $names = @("OpenPrintCast-$($env:ARCH).exe", $env:INSTALLER_NAME)
+          if ($env:IS_RELEASE -eq 'true') {
+            $updateArchive = Get-ChildItem -LiteralPath dist -File -Filter "*-windows-$env:ARCH.tar.gz" | Select-Object -First 1
+            if (-not $updateArchive) { throw 'Signed update archive is missing from the release build.' }
+            $names += $updateArchive.Name
+            $names += "update-windows-$($env:ARCH).json"
+          }
+          $rows = foreach ($name in $names) {
             $path = Join-Path 'dist' $name
             if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path" }
             $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -208,7 +289,10 @@ jobs:
       - name: Attach to the draft release
         if: needs.prepare.outputs.is-tag == 'true'
         shell: pwsh
-        run: gh release upload "$env:GITHUB_REF_NAME" "dist/OpenPrintCast-$($env:ARCH).exe" "dist/$($env:INSTALLER_NAME)" --clobber
+        run: |
+          $updateArchive = Get-ChildItem -LiteralPath dist -File -Filter "*-windows-$env:ARCH.tar.gz" | Select-Object -First 1
+          gh release upload "$env:GITHUB_REF_NAME" "dist/OpenPrintCast-$($env:ARCH).exe" "dist/$($env:INSTALLER_NAME)" $updateArchive.FullName "dist/update-windows-$($env:ARCH).json" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Release upload failed ($LASTEXITCODE)" }
 
       # Only manual runs store artifacts. They count toward the account's
       # Actions storage quota, so a full quota must not fail a build whose
@@ -247,13 +331,15 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           mkdir dist
-          gh release download "$TAG" --dir dist --pattern '*.exe'
-          count=$(find dist -name '*.exe' | wc -l)
-          if [ "$count" -ne 4 ]; then
-            echo "::error::Expected 4 .exe files (a program and an installer for amd64 and arm64), found $count"
+          gh release download "$TAG" --dir dist
+          exe_count=$(find dist -maxdepth 1 -type f -name '*.exe' | wc -l)
+          archive_count=$(find dist -maxdepth 1 -type f -name '*.tar.gz' | wc -l)
+          manifest_count=$(find dist -maxdepth 1 -type f -name 'update-*.json' | wc -l)
+          if [ "$exe_count" -ne 4 ] || [ "$archive_count" -ne 2 ] || [ "$manifest_count" -ne 2 ]; then
+            echo "::error::Expected 4 executables, 2 signed update archives, and 2 manifests; found $exe_count, $archive_count, and $manifest_count"
             ls -l dist
             exit 1
           fi
-          (cd dist && sha256sum -- *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd dist && sha256sum -- *.exe *.tar.gz update-*.json > SHA256SUMS.txt && cat SHA256SUMS.txt)
           gh release upload "$TAG" dist/SHA256SUMS.txt --clobber
           gh release edit "$TAG" --draft=false
