@@ -62,7 +62,22 @@ func (a *bridgeApp) printerScanner() printerScanner {
 	if a.scanner != nil {
 		return a.scanner
 	}
+	if a.inClientMode() {
+		return ipcScanner{client: a.client}
+	}
 	return spoolerScanner{backend: a.backend, host: a.host, saved: a.cfg.Printers}
+}
+
+// ipcScanner asks the engine to re-enumerate its printers (Scan Again
+// in client mode: the service owns discovery).
+type ipcScanner struct{ client *trayClient }
+
+func (s ipcScanner) Scan() ([]core.PrinterInfo, error) {
+	var wire []ipcPrinter
+	if err := s.client.Call("printers.rescan", nil, &wire); err != nil {
+		return nil, err
+	}
+	return printersFromIPC(wire), nil
 }
 
 // scanRunner is the runner in use: the injected one, else a goroutine.

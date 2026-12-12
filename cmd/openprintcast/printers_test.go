@@ -336,7 +336,7 @@ func TestFolderDestinationKeepsItsIdentityFromAnOldConfig(t *testing.T) {
 	got, ok := app.folderPrinter()
 	if !ok || got.ID != "bridge-print-to-folder" || got.AirPrintName != "Print to Folder (PC)" ||
 		got.Location != "" || !got.Enabled || got.FolderPath != folder {
-		t.Fatalf("folder destination after loading an old config: %+v, present=%t", got, ok)
+		t.Fatalf("folder destination after loading an old Config: %+v, present=%t", got, ok)
 	}
 	if want := bridgenet.PrinterUUID("bridge-print-to-folder", "PC"); bridgenet.PrinterUUID(got.ID, "PC") != want {
 		t.Fatal("the destination's UUID changed")

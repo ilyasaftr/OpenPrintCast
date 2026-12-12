@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
 	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
@@ -25,10 +26,17 @@ var setupFirewall = func(allowPublic bool) error {
 }
 
 // runCommandLine handles commands that must run before the single-instance
-// lock or UI, such as elevated firewall setup and signed update installation.
+// lock or UI: CLI subcommands, elevated firewall setup and signed update
+// installation.
 func runCommandLine(args []string) (handled bool, code int) {
 	if handled, code := runMyGoUpdaterCommandLine(args); handled {
 		return handled, code
+	}
+	if len(args) > 0 && (cliCommands[args[0]] || !strings.HasPrefix(args[0], "-")) {
+		// CLI mode: attach to the parent console so output is visible
+		// from a terminal; the tray never does this.
+		attachConsole()
+		return runCLI(args, defaultCLIEnv())
 	}
 	cmd := winfw.ParseCommand(args)
 	switch {

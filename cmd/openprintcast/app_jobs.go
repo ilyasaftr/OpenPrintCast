@@ -35,6 +35,13 @@ func (a *bridgeApp) cancelJob(entry core.JobEntry) string {
 // of erasing the stored history, if any.
 func (a *bridgeApp) clearFinishedJobs() (core.ClearedJobs, error) {
 	cleared := a.shared.Jobs.TakeFinished()
+	if a.inClientMode() {
+		var dropped []core.JobEntry
+		if err := a.client.Call("jobs.clear_finished", nil, &dropped); err != nil {
+			return cleared, err
+		}
+		return cleared, nil
+	}
 	return cleared, a.clearStoredHistory("clear finished")
 }
 
@@ -89,6 +96,13 @@ func (u *clearUndo) Undo() {
 	a := u.app
 	restored := a.shared.Jobs.Reinstate(u.cleared)
 	if restored == 0 {
+		return
+	}
+	if a.inClientMode() {
+		_ = a.client.Call("jobs.reinstate",
+			map[string]any{"jobs": u.cleared.Entries()}, nil)
+		msg := localizedJobToast(a.currentLocale(), restoredMessage(restored, nil))
+		a.notices.Post(ui.Toast{ID: msg, Title: msg})
 		return
 	}
 	if err := a.history().Restore(u.cleared.Entries()); err != nil {

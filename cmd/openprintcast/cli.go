@@ -1,0 +1,667 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ilyasaftr/OpenPrintCast/internal/core"
+	"github.com/ilyasaftr/OpenPrintCast/internal/engine"
+	"github.com/ilyasaftr/OpenPrintCast/internal/jobhistory"
+	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
+	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
+)
+
+// cliEnv carries the CLI's dependencies so dispatch and output stay
+// unit-testable off Windows with fakes.
+type cliEnv struct {
+	out     io.Writer
+	errOut  io.Writer
+	backend func() winspool.Backend
+	service serviceController
+	// serve runs the headless engine until ctx is cancelled.
+	serve func(ctx context.Context, paths dataPaths, localOnly bool) error
+	// paths resolves the data layout for a mode.
+	paths func(serviceMode bool) dataPaths
+	host  func() string
+	// importConfig copies the user config to the service location.
+	importConfig func() (bool, error)
+	exePath      func() (string, error)
+	spooler      func() (string, error)
+	portFree     func(port int) bool
+	// ipc dials the running engine for control commands; nil (tests)
+	// means no engine is reachable.
+	ipc func(timeout time.Duration) (*ipcClient, error)
+}
+
+// defaultCLIEnv wires the production dependencies.
+func defaultCLIEnv() cliEnv {
+	return cliEnv{
+		out:     os.Stdout,
+		errOut:  os.Stderr,
+		backend: func() winspool.Backend { return winspool.NewSystemBackend() },
+		service: newServiceController(),
+		serve: func(ctx context.Context, paths dataPaths, localOnly bool) error {
+			logs := startLoggingAt(paths.LogDir)
+			defer logs.Close()
+			eng := engine.New(engine.Options{Paths: paths, LocalOnly: localOnly, Version: version})
+			applyLoggingConfig(logs, eng.Config())
+			eng.Run(ctx)
+			return nil
+		},
+		ipc:          dialIPC,
+		paths:        dataPathsFor,
+		host:         bridgenet.HostLabel,
+		importConfig: importUserConfigForService,
+		exePath:      serviceExePath,
+		spooler:      spoolerState,
+		portFree: func(port int) bool {
+			ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+			if err != nil {
+				return false
+			}
+			ln.Close()
+			return true
+		},
+	}
+}
+
+// cliCommands are the subcommands the CLI implements. Control commands
+// (pause, share, config, jobs cancel) talk to the running engine over
+// IPC; read commands work from the data files when no engine answers.
+var cliCommands = map[string]bool{
+	"serve": true, "status": true, "printers": true, "jobs": true,
+	"doctor": true, "logs": true, "service": true,
+	"pause": true, "resume": true, "share": true, "unshare": true,
+	"config": true,
+	"help":   true, "-h": true, "--help": true,
+}
+
+// runCLI dispatches a CLI subcommand. handled=false means args are not a
+// CLI command (no args, or a flag the tray/updater/firewall helpers own)
+// and startup should continue as before.
+func runCLI(args []string, env cliEnv) (handled bool, code int) {
+	if len(args) == 0 {
+		return false, exitOK
+	}
+	cmd, rest := args[0], args[1:]
+	if !cliCommands[cmd] {
+		if strings.HasPrefix(cmd, "-") {
+			return false, exitOK // tray, updater and firewall flags
+		}
+		fmt.Fprintf(env.errOut, "unknown command %q\n\n", cmd)
+		fmt.Fprint(env.errOut, cliHelp)
+		return true, exitBadUsage
+	}
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Fprint(env.out, cliHelp)
+		return true, exitOK
+	case "serve":
+		return true, cliServe(rest, env)
+	case "status":
+		return true, cliStatus(rest, env)
+	case "printers":
+		return true, cliPrinters(rest, env)
+	case "jobs":
+		return true, cliJobs(rest, env)
+	case "doctor":
+		return true, cliDoctor(rest, env)
+	case "logs":
+		return true, cliLogs(rest, env)
+	case "service":
+		return true, cliService(rest, env)
+	case "pause":
+		return true, cliPauseResume(rest, env, true)
+	case "resume":
+		return true, cliPauseResume(rest, env, false)
+	case "share":
+		return true, cliShare(rest, env, true)
+	case "unshare":
+		return true, cliShare(rest, env, false)
+	case "config":
+		return true, cliConfig(rest, env)
+	}
+	return true, exitBadUsage
+}
+
+// cliFlags are the flags the read commands share.
+type cliFlags struct {
+	json        bool
+	serviceMode bool
+	rest        []string
+}
+
+// parseCLIFlags extracts --json and --service; anything else is left in
+// rest for the command to validate.
+func parseCLIFlags(args []string) cliFlags {
+	var flags cliFlags
+	for _, arg := range args {
+		switch arg {
+		case "--json":
+			flags.json = true
+		case "--service":
+			flags.serviceMode = true
+		default:
+			flags.rest = append(flags.rest, arg)
+		}
+	}
+	return flags
+}
+
+// usageError reports a bad invocation of one command.
+func usageError(env cliEnv, usage string) int {
+	fmt.Fprintf(env.errOut, "usage: OpenPrintCast.exe %s\n", usage)
+	return exitBadUsage
+}
+
+// writeJSON prints v as indented JSON for --json output.
+func writeJSON(env cliEnv, v any) int {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		fmt.Fprintf(env.errOut, "encode output: %v\n", err)
+		return exitFailed
+	}
+	fmt.Fprintln(env.out, string(data))
+	return exitOK
+}
+
+// cliServe runs the headless engine in the foreground until interrupted.
+// It is an advanced/debug command; the Windows service is the supported
+// always-on mode.
+func cliServe(args []string, env cliEnv) int {
+	flags := parseCLIFlags(args)
+	for _, arg := range flags.rest {
+		if arg != "--headless" {
+			return usageError(env, "serve --headless [--service]")
+		}
+	}
+	paths := env.paths(flags.serviceMode)
+	fmt.Fprintf(env.out, "OpenPrintCast %s serving headless on port %d (config %s); Ctrl+C to stop\n",
+		version, bridgenet.DefaultPort, paths.Config)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := env.serve(ctx, paths, flags.serviceMode); err != nil {
+		fmt.Fprintf(env.errOut, "serve: %v\n", err)
+		return exitFailed
+	}
+	return exitOK
+}
+
+// statusReport is the `status` output, human and JSON alike.
+type statusReport struct {
+	Version        string       `json:"version"`
+	Mode           string       `json:"mode"` // standalone or service (paths inspected)
+	Host           string       `json:"host"`
+	Port           int          `json:"port"`
+	ConfigPath     string       `json:"config_path"`
+	LogDir         string       `json:"log_dir"`
+	PrintersTotal  int          `json:"printers_total"`
+	PrintersShared int          `json:"printers_shared"`
+	Paused         bool         `json:"paused"`
+	Service        serviceState `json:"service"`
+}
+
+func cliStatus(args []string, env cliEnv) int {
+	flags := parseCLIFlags(args)
+	if len(flags.rest) > 0 {
+		return usageError(env, "status [--json] [--service]")
+	}
+	paths := env.paths(flags.serviceMode)
+	// A running engine (service or headless) is the source of truth;
+	// file inspection is the fallback when nothing answers.
+	if env.ipc != nil {
+		if client, err := env.ipc(ipcDialTimeout); err == nil {
+			defer client.Close()
+			if live, err := client.Status(); err == nil {
+				return cliStatusLive(env, flags, paths, live)
+			}
+		}
+	}
+	cfg := loadConfig(paths.Config)
+	printers := discoverPrinters(localOnlyBackend{Backend: env.backend()}, env.host(), cfg.Printers)
+	shared := 0
+	for _, p := range printers {
+		if p.Enabled {
+			shared++
+		}
+	}
+	if _, ok := folderPrinterFor(cfg, env.host()); ok {
+		shared++
+	}
+	state, err := env.service.Status()
+	if err != nil {
+		fmt.Fprintf(env.errOut, "service status: %v\n", err)
+		return exitFailed
+	}
+	mode := "standalone"
+	if flags.serviceMode {
+		mode = "service"
+	}
+	report := statusReport{
+		Version: version, Mode: mode, Host: env.host(), Port: bridgenet.DefaultPort,
+		ConfigPath: paths.Config, LogDir: paths.LogDir,
+		PrintersTotal: len(printers), PrintersShared: shared, Service: state,
+	}
+	if flags.json {
+		return writeJSON(env, report)
+	}
+	fmt.Fprintf(env.out, "OpenPrintCast %s on %s (port %d)\n", report.Version, report.Host, report.Port)
+	fmt.Fprintf(env.out, "Mode: %s\nConfig: %s\nLogs: %s\n", report.Mode, report.ConfigPath, report.LogDir)
+	fmt.Fprintf(env.out, "Printers: %d shared of %d discovered\n", report.PrintersShared, report.PrintersTotal)
+	fmt.Fprintf(env.out, "Windows service: %s\n", report.Service.State)
+	return exitOK
+}
+
+// cliStatusLive renders status from the running engine's snapshot.
+func cliStatusLive(env cliEnv, flags cliFlags, paths dataPaths, live ipcStatus) int {
+	shared := 0
+	for _, p := range live.Printers {
+		if p.Enabled {
+			shared++
+		}
+	}
+	state, err := env.service.Status()
+	if err != nil {
+		state = serviceState{State: "unknown"}
+	}
+	report := statusReport{
+		Version: live.Version, Mode: live.Mode, Host: live.Host,
+		Port: bridgenet.DefaultPort, ConfigPath: paths.Config, LogDir: paths.LogDir,
+		PrintersTotal: len(live.Printers), PrintersShared: shared,
+		Paused: live.Paused, Service: state,
+	}
+	if flags.json {
+		return writeJSON(env, report)
+	}
+	fmt.Fprintf(env.out, "OpenPrintCast %s on %s (port %d)\n", report.Version, report.Host, report.Port)
+	fmt.Fprintf(env.out, "Mode: %s (engine running)\nConfig: %s\nLogs: %s\n", report.Mode, report.ConfigPath, report.LogDir)
+	fmt.Fprintf(env.out, "Printers: %d shared of %d discovered\n", report.PrintersShared, report.PrintersTotal)
+	if report.Paused {
+		fmt.Fprintln(env.out, "Sharing: paused")
+	}
+	fmt.Fprintf(env.out, "Windows service: %s\n", report.Service.State)
+	return exitOK
+}
+
+// printerReport is one row of `printers` output.
+type printerReport struct {
+	ID           string `json:"id"`
+	WindowsName  string `json:"windows_name"`
+	AirPrintName string `json:"airprint_name"`
+	Location     string `json:"location,omitempty"`
+	Enabled      bool   `json:"enabled"`
+	Virtual      bool   `json:"virtual"`
+	Remote       bool   `json:"remote"` // per-user connection; excluded in service mode
+	Default      bool   `json:"default"`
+	Driver       string `json:"driver,omitempty"`
+}
+
+func cliPrinters(args []string, env cliEnv) int {
+	flags := parseCLIFlags(args)
+	if len(flags.rest) > 0 && (flags.rest[0] == "share" || flags.rest[0] == "unshare") {
+		rest := append([]string{}, flags.rest[1:]...)
+		if flags.json {
+			rest = append(rest, "--json")
+		}
+		return cliShare(rest, env, flags.rest[0] == "share")
+	}
+	if len(flags.rest) > 0 {
+		return usageError(env, "printers [--json] [--service] | printers share|unshare <name>")
+	}
+	paths := env.paths(flags.serviceMode)
+	cfg := loadConfig(paths.Config)
+	backend := env.backend()
+	if flags.serviceMode {
+		backend = localOnlyBackend{Backend: backend}
+	}
+	printers := discoverPrinters(backend, env.host(), cfg.Printers)
+	reports := make([]printerReport, 0, len(printers))
+	for _, p := range printers {
+		reports = append(reports, printerReport{
+			ID: p.ID, WindowsName: p.WindowsName, AirPrintName: p.AirPrintName,
+			Location: p.Location, Enabled: p.Enabled, Virtual: p.IsVirtual,
+			Remote: p.IsRemote, Default: p.IsDefault, Driver: p.DriverName,
+		})
+	}
+	if flags.json {
+		return writeJSON(env, reports)
+	}
+	if len(reports) == 0 {
+		fmt.Fprintln(env.out, "No printers discovered.")
+		return exitOK
+	}
+	for _, r := range reports {
+		shared := "not shared"
+		if r.Enabled {
+			shared = "shared"
+		}
+		notes := []string{shared}
+		if r.Default {
+			notes = append(notes, "default")
+		}
+		if r.Virtual {
+			notes = append(notes, "virtual")
+		}
+		if r.Remote {
+			notes = append(notes, "per-user connection")
+		}
+		fmt.Fprintf(env.out, "%s — %s (%s)\n", r.WindowsName, r.AirPrintName, strings.Join(notes, ", "))
+	}
+	return exitOK
+}
+
+func cliJobs(args []string, env cliEnv) int {
+	flags := parseCLIFlags(args)
+	if len(flags.rest) > 0 {
+		if flags.rest[0] == "cancel" {
+			return cliJobsCancel(args, env, flags)
+		}
+		return usageError(env, "jobs [--json] [--service] | jobs cancel <job id>")
+	}
+	paths := env.paths(flags.serviceMode)
+	store := jobhistory.Open(paths.History, core.MaxLogEntries)
+	entries, skipped, err := store.Load()
+	if err != nil {
+		fmt.Fprintf(env.errOut, "read job history: %v\n", err)
+		return exitFailed
+	}
+	if skipped > 0 {
+		fmt.Fprintf(env.errOut, "warning: skipped %d unreadable job history lines\n", skipped)
+	}
+	if flags.json {
+		if entries == nil {
+			entries = []core.JobEntry{}
+		}
+		return writeJSON(env, entries)
+	}
+	if len(entries) == 0 {
+		fmt.Fprintln(env.out, "No finished jobs recorded.")
+		return exitOK
+	}
+	for _, e := range entries {
+		when := time.Unix(e.CreatedAt, 0).Format("2006-01-02 15:04")
+		line := fmt.Sprintf("%s  %-10s  %s  %s", when, e.Status, e.PrinterID, e.Filename)
+		if e.Reason != "" {
+			line += " — " + e.Reason
+		}
+		fmt.Fprintln(env.out, line)
+	}
+	return exitOK
+}
+
+// doctorCheck is one `doctor` result.
+type doctorCheck struct {
+	Name   string `json:"name"`
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail"`
+}
+
+func cliDoctor(args []string, env cliEnv) int {
+	flags := parseCLIFlags(args)
+	if len(flags.rest) > 0 {
+		return usageError(env, "doctor [--json] [--service]")
+	}
+	paths := env.paths(flags.serviceMode)
+	var checks []doctorCheck
+	add := func(name string, ok bool, detail string) {
+		checks = append(checks, doctorCheck{Name: name, OK: ok, Detail: detail})
+	}
+
+	if _, err := os.Stat(paths.Config); err == nil {
+		add("config", true, paths.Config)
+	} else {
+		add("config", true, paths.Config+" (absent; defaults will be used)")
+	}
+	if err := os.MkdirAll(paths.LogDir, configDirMode); err != nil {
+		add("log directory", false, fmt.Sprintf("%s: %v", paths.LogDir, err))
+	} else {
+		add("log directory", true, paths.LogDir)
+	}
+	cfg := loadConfig(paths.Config)
+	printers := discoverPrinters(localOnlyBackend{Backend: env.backend()}, env.host(), cfg.Printers)
+	shared := 0
+	for _, p := range printers {
+		if p.Enabled {
+			shared++
+		}
+	}
+	add("printers", len(printers) > 0,
+		fmt.Sprintf("%d discovered, %d shared", len(printers), shared))
+	if env.portFree(bridgenet.DefaultPort) {
+		add("IPP port", true, fmt.Sprintf("port %d is free", bridgenet.DefaultPort))
+	} else {
+		add("IPP port", true, fmt.Sprintf("port %d is in use (OpenPrintCast or another IPP server is likely running)", bridgenet.DefaultPort))
+	}
+	if state, err := env.spooler(); err == nil {
+		add("Print Spooler", state == "running", state)
+	} else {
+		add("Print Spooler", true, "not applicable on this platform")
+	}
+	if state, err := env.service.Status(); err == nil {
+		add("Windows service", state.Installed && state.Running, state.State)
+	} else {
+		add("Windows service", false, err.Error())
+	}
+
+	allOK := true
+	for _, c := range checks {
+		if !c.OK {
+			allOK = false
+		}
+	}
+	if flags.json {
+		code := writeJSON(env, checks)
+		if code != exitOK {
+			return code
+		}
+	} else {
+		for _, c := range checks {
+			mark := "ok  "
+			if !c.OK {
+				mark = "FAIL"
+			}
+			fmt.Fprintf(env.out, "[%s] %s: %s\n", mark, c.Name, c.Detail)
+		}
+	}
+	if !allOK {
+		return exitFailed
+	}
+	return exitOK
+}
+
+func cliLogs(args []string, env cliEnv) int {
+	flags := parseCLIFlags(args)
+	tail := 50
+	for i := 0; i < len(flags.rest); i++ {
+		if flags.rest[i] == "--tail" && i+1 < len(flags.rest) {
+			n, err := strconv.Atoi(flags.rest[i+1])
+			if err != nil || n < 0 {
+				return usageError(env, "logs [--tail N] [--service]")
+			}
+			tail = n
+			i++
+			continue
+		}
+		return usageError(env, "logs [--tail N] [--service]")
+	}
+	paths := env.paths(flags.serviceMode)
+	path, err := newestLogFile(paths.LogDir)
+	if err != nil {
+		fmt.Fprintf(env.errOut, "logs: %v\n", err)
+		return exitFailed
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(env.errOut, "read log: %v\n", err)
+		return exitFailed
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	if tail < len(lines) {
+		lines = lines[len(lines)-tail:]
+	}
+	for _, line := range lines {
+		fmt.Fprintln(env.out, line)
+	}
+	return exitOK
+}
+
+// newestLogFile finds the most recently modified *.log in dir.
+func newestLogFile(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", fmt.Errorf("read log directory %s: %w", dir, err)
+	}
+	type candidate struct {
+		path string
+		mod  time.Time
+	}
+	var candidates []candidate
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".log") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		candidates = append(candidates, candidate{filepath.Join(dir, entry.Name()), info.ModTime()})
+	}
+	if len(candidates) == 0 {
+		return "", fmt.Errorf("no log files in %s", dir)
+	}
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].mod.After(candidates[j].mod) })
+	return candidates[0].path, nil
+}
+
+func cliService(args []string, env cliEnv) int {
+	if len(args) == 0 {
+		return usageError(env, "service install|uninstall|start|stop|status")
+	}
+	switch args[0] {
+	case "install":
+		return cliServiceInstall(env)
+	case "uninstall":
+		return cliServiceAction(env, "uninstalled", env.service.Uninstall)
+	case "start":
+		return cliServiceAction(env, "started", env.service.Start)
+	case "stop":
+		return cliServiceAction(env, "stopped", env.service.Stop)
+	case "status":
+		state, err := env.service.Status()
+		if err != nil {
+			fmt.Fprintf(env.errOut, "service status: %v\n", err)
+			return exitFailed
+		}
+		if len(args) > 1 && args[1] == "--json" {
+			return writeJSON(env, state)
+		}
+		fmt.Fprintf(env.out, "Windows service %s: %s\n", serviceName, state.State)
+		if state.Installed {
+			fmt.Fprintf(env.out, "Account: %s\nConfig: %s\n", state.Account, serviceDataPaths().Config)
+		}
+		return exitOK
+	case serviceRunArg:
+		// Internal: the SCM starts the service with this subcommand.
+		if err := env.service.Run(); err != nil {
+			fmt.Fprintf(env.errOut, "service run: %v\n", err)
+			return exitFailed
+		}
+		return exitOK
+	default:
+		return usageError(env, "service install|uninstall|start|stop|status")
+	}
+}
+
+// cliServiceInstall imports the user config (once), creates the service
+// and starts it. Administrator rights are required; the SCM error says
+// so when they are missing.
+func cliServiceInstall(env cliEnv) int {
+	imported, err := env.importConfig()
+	if err != nil {
+		fmt.Fprintf(env.errOut, "import user config: %v\n", err)
+		return exitFailed
+	}
+	if imported {
+		fmt.Fprintf(env.out, "Imported your settings to %s\n", serviceDataPaths().Config)
+	}
+	exe, err := env.exePath()
+	if err != nil {
+		fmt.Fprintf(env.errOut, "locate executable: %v\n", err)
+		return exitFailed
+	}
+	if err := env.service.Install(buildServiceSpec(exe)); err != nil {
+		fmt.Fprintf(env.errOut, "install service: %v\n", err)
+		return exitFailed
+	}
+	fmt.Fprintf(env.out, "Installed Windows service %s (account %s, delayed auto-start).\n", serviceName, serviceAccount)
+	if err := env.service.Start(); err != nil {
+		fmt.Fprintf(env.errOut, "service installed but could not start: %v\n", err)
+		return exitFailed
+	}
+	fmt.Fprintln(env.out, "Service started. Printing now works before anyone signs in (beta).")
+	fmt.Fprintln(env.out, "Note: per-user printer connections are not shared in service mode; use local USB or TCP/IP queues.")
+	return exitOK
+}
+
+func cliServiceAction(env cliEnv, done string, action func() error) int {
+	if err := action(); err != nil {
+		fmt.Fprintf(env.errOut, "service: %v\n", err)
+		return exitFailed
+	}
+	fmt.Fprintf(env.out, "Windows service %s %s.\n", serviceName, done)
+	return exitOK
+}
+
+// cliHelp is the --help text. It documents the PowerShell console quirk
+// of a GUI-subsystem exe used as a CLI.
+const cliHelp = `OpenPrintCast — share this PC's printers as AirPrint / IPP Everywhere.
+
+Usage:
+  OpenPrintCast.exe                  Start the tray app (default)
+  OpenPrintCast.exe <command>        Run a command below and exit
+
+Commands:
+  status [--json] [--service]        Version, mode, printers, service state
+  printers [--json] [--service]      Discovered printers and sharing state
+  jobs [--json] [--service]          Finished job history
+  doctor [--json] [--service]        Check config, printers, port, spooler, service
+  logs [--tail N] [--service]        Print the newest log file (default 50 lines)
+  serve --headless [--service]       Run the bridge in the foreground (debug/CI)
+  service install                    Install + start the Windows service (admin, beta)
+  service uninstall|start|stop       Manage the Windows service (admin)
+  service status [--json]            Windows service state
+  pause | resume                     Pause/resume sharing (running engine, admin)
+  share <printer name>               Share a printer (running engine, admin)
+  unshare <printer name>             Stop sharing a printer (admin)
+  printers share|unshare <name>      Same as share/unshare
+  jobs cancel <job id>               Cancel a running job
+  config get [key] [--json]          Show engine settings (running engine)
+  config set <key> <value>           Change a setting (admin), e.g.
+                                     config set reverse_page_order true
+  help                               This text
+
+--service inspects the machine-wide service-mode data
+(%ProgramData%\OpenPrintCast) instead of your per-user data.
+--json prints machine-readable output; exit codes are 0 ok, 1 failed,
+2 bad usage.
+
+Control commands (pause, share, config set, jobs cancel) talk to the
+running service or headless engine; the tray app uses the same channel,
+so tray and service work together. Changing settings needs an elevated
+(administrator) terminal; viewing status and cancelling jobs do not.
+
+PowerShell note: this is a GUI program, so PowerShell returns the prompt
+immediately and command output can interleave with it. Pipe through
+Out-String to avoid that, e.g.  OpenPrintCast.exe status | Out-String
+Redirection and pipes (status --json > out.json) work normally.
+`

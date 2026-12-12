@@ -100,8 +100,21 @@ func (a *bridgeApp) syncTray() {
 // setPaused flips the paused flag in the UI and the server thread, then
 // refreshes the window and the tray menu label together.
 func (a *bridgeApp) setPaused(paused bool) {
+	if a.inClientMode() {
+		method := "pause"
+		if !paused {
+			method = "resume"
+		}
+		if !a.clientCall(method, nil) {
+			a.invalidateWindow() // snap the button back
+			return
+		}
+	}
 	a.paused = paused
 	a.shared.SetPaused(paused)
+	if a.ipcAdapter != nil {
+		a.ipcAdapter.emit(ipcEvent{Event: "paused", Paused: &paused})
+	}
 	a.syncTray()
 	a.invalidateWindow()
 }
@@ -136,7 +149,15 @@ func (a *bridgeApp) run() error {
 	a.ctx = ctx
 	a.cancel = cancel
 	a.network().ctx = ctx
-	go runServerForever(ctx, a.shared, bridgenet.DefaultPort)
+	if a.inClientMode() {
+		// The service owns the IPP port and the IPC channel; the tray
+		// only syncs from it. Never start a competing server, even if
+		// the service stops mid-session.
+		go a.clientLoop(ctx)
+	} else {
+		go runServerForever(ctx, a.shared, bridgenet.DefaultPort)
+		a.serveStandaloneIPC(ctx)
+	}
 
 	if a.printerStatus != nil {
 		go a.printerStatus.Run(ctx, a.printerNames.Get, statusPollInterval)

@@ -22,9 +22,15 @@ func (a *bridgeApp) lanIP() string {
 
 // status is the current one-line system status (header pill, tray tip).
 func (a *bridgeApp) status() (string, level) {
+	if a.inClientMode() && !a.clientConnected() {
+		return "Service disconnected", levelError
+	}
 	text, lvl := summarize(a.paused, a.sharedPrinterCount(), a.destinationCount(), a.lanIP() != "")
 	if lvl == levelOK && a.netProblem() {
 		return text + netAttentionSuffix, levelWarn
+	}
+	if a.inClientMode() {
+		text += " (service)"
 	}
 	return text, lvl
 }

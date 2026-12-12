@@ -1,0 +1,375 @@
+package ipc
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"sync"
+	"time"
+
+	"github.com/ilyasaftr/OpenPrintCast/internal/core"
+)
+
+// The IPC channel is how the tray and CLI talk to the engine that owns
+// sharing — the Windows service, or a `serve --headless` process. One
+// engine serves; every other process is a client, so the tray and the
+// service can run together without fighting over the IPP port.
+//
+// Wire format: newline-delimited JSON. A client sends one Request per
+// line and reads one Response per line. The "events" method turns the
+// connection into a stream of Event lines after its response.
+const ProtocolVersion = 1
+
+// Request is one call from a client.
+type Request struct {
+	Version int             `json:"v"`
+	ID      int             `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+// Response answers one request; Result or Error is set.
+type Response struct {
+	Version int             `json:"v"`
+	ID      int             `json:"id"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *Error          `json:"error,omitempty"`
+}
+
+// Error is a failed call. Code is stable for clients to branch on:
+// "unauthorized", "not_found", "bad_request", "internal".
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// Event is one pushed change on an events connection.
+type Event struct {
+	Version int            `json:"v"`
+	Event   string         `json:"event"` // job, paused, printers, config
+	Job     *core.JobEntry `json:"job,omitempty"`
+	Paused  *bool          `json:"paused,omitempty"`
+}
+
+// Printer is the wire form of core.PrinterInfo, including the runtime
+// fields PrinterInfo itself does not serialize.
+type Printer struct {
+	ID              string `json:"id"`
+	WindowsName     string `json:"windows_name"`
+	AirPrintName    string `json:"airprint_name"`
+	Location        string `json:"location"`
+	Enabled         bool   `json:"enabled"`
+	ColorCapable    *bool  `json:"color_capable,omitempty"`
+	DuplexCapable   *bool  `json:"duplex_capable,omitempty"`
+	DriverName      string `json:"driver,omitempty"`
+	IsVirtual       bool   `json:"virtual"`
+	IsRemote        bool   `json:"remote"`
+	IsDefault       bool   `json:"default"`
+	DetectedVirtual bool   `json:"detected_virtual"`
+	VirtualReason   string `json:"virtual_reason,omitempty"`
+	VirtualOverride *bool  `json:"virtual_override,omitempty"`
+	FolderPath      string `json:"folder_path,omitempty"`
+}
+
+func PrinterFrom(p core.PrinterInfo) Printer {
+	return Printer{
+		ID: p.ID, WindowsName: p.WindowsName, AirPrintName: p.AirPrintName,
+		Location: p.Location, Enabled: p.Enabled,
+		ColorCapable: p.ColorCapable, DuplexCapable: p.DuplexCapable,
+		DriverName: p.DriverName, IsVirtual: p.IsVirtual, IsRemote: p.IsRemote,
+		IsDefault: p.IsDefault, DetectedVirtual: p.DetectedVirtual,
+		VirtualReason: p.VirtualReason, VirtualOverride: p.VirtualOverride,
+		FolderPath: p.FolderPath,
+	}
+}
+
+func (p Printer) ToCore() core.PrinterInfo {
+	out := core.PrinterInfo{
+		ID: p.ID, WindowsName: p.WindowsName, AirPrintName: p.AirPrintName,
+		Location: p.Location, Enabled: p.Enabled,
+		ColorCapable: p.ColorCapable, DuplexCapable: p.DuplexCapable,
+		DriverName: p.DriverName, IsRemote: p.IsRemote, IsDefault: p.IsDefault,
+		FolderPath: p.FolderPath,
+	}
+	out.SetDetectedVirtual(p.DetectedVirtual, p.VirtualReason)
+	out.SetVirtualOverride(p.VirtualOverride)
+	return out
+}
+
+// Status is the engine snapshot clients render from.
+type Status struct {
+	Version  string          `json:"version"`
+	Mode     string          `json:"mode"` // service or headless
+	Host     string          `json:"host"`
+	Paused   bool            `json:"paused"`
+	Config   core.AppConfig  `json:"config"`
+	Printers []Printer       `json:"printers"`
+	Jobs     []core.JobEntry `json:"jobs"`
+}
+
+// ClientInfo is what the platform layer knows about a connection, for
+// authorization. Admin is only meaningful when Known is true.
+type ClientInfo struct {
+	Admin bool
+	Known bool
+}
+
+// MethodAdmin reports whether a method mutates shared state and so
+// needs an administrator. Reads and job cancel are open to any local
+// user, per the locked permission model.
+func MethodAdmin(method string) bool {
+	switch method {
+	case "status", "printers", "jobs", "config.get", "jobs.cancel", "events":
+		return false
+	default:
+		return true
+	}
+}
+
+// Authorize decides whether a client may call method. When the
+// platform cannot identify the client (Known=false), mutating calls are
+// refused: fail closed, never silently allow.
+func Authorize(method string, client ClientInfo) error {
+	if !MethodAdmin(method) {
+		return nil
+	}
+	if client.Known && client.Admin {
+		return nil
+	}
+	return &Error{Code: "unauthorized",
+		Message: "this change needs administrator rights; run OpenPrintCast as administrator"}
+}
+
+// Handler is the control surface an IPC server exposes: the headless
+// engine, or the standalone tray through its adapter.
+type Handler interface {
+	Call(method string, params json.RawMessage) (any, error)
+	SubscribeEvents() (<-chan Event, func())
+}
+
+// Server serves one engine to local clients.
+type Server struct {
+	Handler Handler
+	// identify reports who is on a connection; nil means unknown.
+	Identify func(net.Conn) ClientInfo
+}
+
+// Serve accepts clients until ctx is cancelled or the listener fails.
+func (s *Server) Serve(ctx context.Context, listener net.Listener) {
+	go func() {
+		<-ctx.Done()
+		listener.Close()
+	}()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Default().With("component", "ipc").Warn("ipc accept failed", "err", err)
+			}
+			return
+		}
+		go s.handleConn(ctx, conn)
+	}
+}
+
+func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
+	defer conn.Close()
+	client := ClientInfo{}
+	if s.Identify != nil {
+		client = s.Identify(conn)
+	}
+	reader := bufio.NewReader(conn)
+	encoder := json.NewEncoder(conn)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var req Request
+		if err := json.Unmarshal(line, &req); err != nil {
+			_ = encoder.Encode(Response{Version: ProtocolVersion,
+				Error: &Error{Code: "bad_request", Message: "unreadable request"}})
+			continue
+		}
+		if req.Version != ProtocolVersion {
+			_ = encoder.Encode(Response{Version: ProtocolVersion, ID: req.ID,
+				Error: &Error{Code: "bad_request",
+					Message: fmt.Sprintf("unsupported protocol version %d", req.Version)}})
+			continue
+		}
+		if err := Authorize(req.Method, client); err != nil {
+			var ipcErr *Error
+			errors.As(err, &ipcErr)
+			_ = encoder.Encode(Response{Version: ProtocolVersion, ID: req.ID, Error: ipcErr})
+			continue
+		}
+		if req.Method == "events" {
+			_ = encoder.Encode(Response{Version: ProtocolVersion, ID: req.ID,
+				Result: json.RawMessage(`{"subscribed":true}`)})
+			s.streamEvents(ctx, conn, encoder)
+			return
+		}
+		result, callErr := s.Handler.Call(req.Method, req.Params)
+		resp := Response{Version: ProtocolVersion, ID: req.ID}
+		if callErr != nil {
+			var ipcErr *Error
+			if errors.As(callErr, &ipcErr) {
+				resp.Error = ipcErr
+			} else {
+				resp.Error = &Error{Code: "internal", Message: callErr.Error()}
+			}
+		} else {
+			data, err := json.Marshal(result)
+			if err != nil {
+				resp.Error = &Error{Code: "internal", Message: err.Error()}
+			} else {
+				resp.Result = data
+			}
+		}
+		if err := encoder.Encode(resp); err != nil {
+			return
+		}
+	}
+}
+
+// streamEvents pushes engine events until the client goes away.
+func (s *Server) streamEvents(ctx context.Context, conn net.Conn, encoder *json.Encoder) {
+	events, unsubscribe := s.Handler.SubscribeEvents()
+	defer unsubscribe()
+	done := make(chan struct{})
+	go func() {
+		// Any read error (or stray input) ends the subscription.
+		buf := make([]byte, 1)
+		_, _ = conn.Read(buf)
+		close(done)
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-done:
+			return
+		case event := <-events:
+			if err := encoder.Encode(event); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// Client is one connection to the engine. Calls are serialised; the
+// events subscription uses its own connection.
+type Client struct {
+	mu     sync.Mutex
+	conn   net.Conn
+	reader *bufio.Reader
+	nextID int
+}
+
+// ErrUnavailable means no engine answered on the IPC channel.
+var ErrUnavailable = errors.New("service not running")
+
+// Dial connects to the running engine, or reports ErrUnavailable.
+func Dial(timeout time.Duration) (*Client, error) {
+	conn, err := dialConn(timeout)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return &Client{conn: conn, reader: bufio.NewReader(conn)}, nil
+}
+
+// call sends one request and decodes the result into out (may be nil).
+func (c *Client) Call(method string, params, out any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.nextID++
+	req := Request{Version: ProtocolVersion, ID: c.nextID, Method: method}
+	if params != nil {
+		data, err := json.Marshal(params)
+		if err != nil {
+			return err
+		}
+		req.Params = data
+	}
+	_ = c.conn.SetDeadline(time.Now().Add(10 * time.Second))
+	defer c.conn.SetDeadline(time.Time{})
+	if err := json.NewEncoder(c.conn).Encode(req); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	line, err := c.reader.ReadBytes('\n')
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	var resp Response
+	if err := json.Unmarshal(line, &resp); err != nil {
+		return fmt.Errorf("unreadable service reply: %w", err)
+	}
+	if resp.Error != nil {
+		return resp.Error
+	}
+	if out != nil && len(resp.Result) > 0 {
+		return json.Unmarshal(resp.Result, out)
+	}
+	return nil
+}
+
+func (c *Client) Close() { c.conn.Close() }
+
+// status fetches the engine snapshot.
+func (c *Client) Status() (Status, error) {
+	var status Status
+	err := c.Call("status", nil, &status)
+	return status, err
+}
+
+// subscribeEvents opens a dedicated connection and streams events to fn
+// until ctx is cancelled or the connection drops; it returns the error
+// that ended the stream.
+func SubscribeEvents(ctx context.Context, fn func(Event)) error {
+	client, err := Dial(3 * time.Second)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	var ack struct {
+		Subscribed bool `json:"subscribed"`
+	}
+	if err := client.Call("events", nil, &ack); err != nil {
+		return err
+	}
+	go func() {
+		<-ctx.Done()
+		client.Close()
+	}()
+	for {
+		line, err := client.reader.ReadBytes('\n')
+		if err != nil {
+			return err
+		}
+		var event Event
+		if err := json.Unmarshal(line, &event); err == nil {
+			fn(event)
+		}
+	}
+}
+
+// Probe reports whether an engine is serving IPC, returning its
+// status snapshot. The tray uses it to choose client vs standalone mode.
+func Probe(timeout time.Duration) (Status, *Client, bool) {
+	client, err := Dial(timeout)
+	if err != nil {
+		return Status{}, nil, false
+	}
+	status, err := client.Status()
+	if err != nil {
+		client.Close()
+		return Status{}, nil, false
+	}
+	return status, client, true
+}

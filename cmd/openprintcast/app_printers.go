@@ -67,6 +67,9 @@ func windowsNames(printers []core.PrinterInfo) []string {
 func (a *bridgeApp) printersChanged() {
 	a.publishPrinters()
 	a.persistPrinters()
+	if a.ipcAdapter != nil {
+		a.ipcAdapter.emit(ipcEvent{Event: "printers"})
+	}
 	a.syncTray()
 }
 

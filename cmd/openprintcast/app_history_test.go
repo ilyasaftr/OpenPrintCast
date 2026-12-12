@@ -119,7 +119,7 @@ func TestRestoredFailuresDoNotNotifyWhateverTheOrder(t *testing.T) {
 				t.Fatalf("restored failure raised notices: %+v", got)
 			}
 			if got := fileLines(t, path); len(got) != 1 {
-				t.Fatalf("restoring rewrote the history: %q", got)
+				t.Fatalf("restoring rewrote the History: %q", got)
 			}
 
 			jobs.Push(storedJob("job-2", "new.pdf", core.JobFailed))

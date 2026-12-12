@@ -1,44 +1,16 @@
 package main
 
-import (
-	"github.com/ilyasaftr/OpenPrintCast/internal/core"
-	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
-)
-
-// renderSettingsSetter is implemented by spooler backends that take
-// render settings; other backends simply ignore them.
-type renderSettingsSetter interface {
-	SetRenderSettings(winspool.RenderSettings)
-}
-
-// supplyReadingSetter is implemented by spooler backends that can read
-// supply levels from the printers; other backends ignore the setting.
-type supplyReadingSetter interface {
-	SetReadSupplyLevels(bool)
-}
-
-// applyReadSupplyLevels hands the Read ink and toner levels setting to the
-// backend, which sends no SNMP traffic while it is off.
-func applyReadSupplyLevels(backend winspool.Backend, cfg core.AppConfig) {
-	if setter, ok := backend.(supplyReadingSetter); ok {
-		setter.SetReadSupplyLevels(cfg.ReadSupplyLevels)
-	}
-}
-
-// renderSettingsFrom maps the persisted render options to the backend's.
-func renderSettingsFrom(cfg core.AppConfig) winspool.RenderSettings {
-	return winspool.RenderSettings{
-		MaxDPI: cfg.MaxRenderDPI, ReversePages: cfg.ReversePageOrder, AutoRotateToFit: cfg.AutoRotateToFit,
-	}
-}
+import "github.com/ilyasaftr/OpenPrintCast/internal/core"
 
 // persistSettings writes the current render settings back to config.json.
 func (a *bridgeApp) persistSettings() {
 	a.cfg.ReversePageOrder = a.reversePageOrder
 	a.cfg.AutoRotateToFit = a.autoRotateToFit
 	a.cfg.MaxRenderDPI = a.maxRenderDPI
-	if backend, ok := a.backend.(renderSettingsSetter); ok {
-		backend.SetRenderSettings(renderSettingsFrom(a.cfg))
+	if !a.inClientMode() {
+		if backend, ok := a.backend.(renderSettingsSetter); ok {
+			backend.SetRenderSettings(renderSettingsFrom(a.cfg))
+		}
 	}
 	a.saveConfig("save config")
 }
@@ -80,6 +52,10 @@ func (a *bridgeApp) persistPrinters() {
 		})
 	}
 	a.cfg.Printers = entries
+	if a.inClientMode() {
+		a.clientCall("printers.set", map[string]any{"printers": entries})
+		return
+	}
 	a.saveConfig("save printers")
 }
 
@@ -95,9 +71,27 @@ func (a *bridgeApp) saveConfig(action string) {
 // trySaveConfig writes the config file and reports whether that worked. A
 // failure is only logged, for writes the user did not ask for.
 func (a *bridgeApp) trySaveConfig(action string) bool {
+	if a.inClientMode() && !localOnlySave(action) {
+		// Sharing settings belong to the service; UI preferences in the
+		// same struct stay local (saved below either way).
+		if !a.clientCall("config.set", patchFromConfig(a.cfg)) {
+			return false
+		}
+	}
 	if err := a.store.Save(a.cfg); err != nil {
 		componentLogger(componentConfig).Error("save failed", "action", action, "err", err)
 		return false
 	}
 	return true
+}
+
+// localOnlySave reports whether a save only touches per-user UI
+// preferences, which never go to the service.
+func localOnlySave(action string) bool {
+	switch action {
+	case "save tab", "save language", "save settings section",
+		"save skipped update", "save last update check":
+		return true
+	}
+	return false
 }

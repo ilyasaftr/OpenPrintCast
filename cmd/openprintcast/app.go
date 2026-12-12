@@ -138,6 +138,12 @@ type bridgeApp struct {
 	// show).
 	raiseWindow func()
 
+	// client is set when the tray is a client of the service/headless
+	// engine; nil means standalone, where the tray owns sharing and
+	// serves IPC itself through ipcAdapter.
+	client     *trayClient
+	ipcAdapter *trayIPCAdapter
+
 	win      *mygo.Window
 	tray     *mygo.Tray
 	quitting bool
@@ -151,6 +157,12 @@ type bridgeApp struct {
 func newBridgeApp(logs logControl) *bridgeApp {
 	store := newFileConfigStore()
 	cfg := store.Load()
+	// If an engine already owns sharing (Windows service or headless),
+	// the tray becomes its client instead of starting a competing
+	// server. The probe is short: standalone startup must not stall.
+	if status, client, ok := probeIPC(400 * time.Millisecond); ok {
+		return newClientBridgeApp(logs, store, cfg, status, client)
+	}
 	cfg.Language = normalizeLanguage(cfg.Language)
 	mygo.Updater.SetPrereleases(cfg.UpdateBeta)
 	mygo.App.SetLocale(localeTag(cfg.Language))

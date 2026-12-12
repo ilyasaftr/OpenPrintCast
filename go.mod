@@ -3,6 +3,7 @@ module github.com/ilyasaftr/OpenPrintCast
 go 1.27.4
 
 require (
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/OpenPrinting/goipp v1.2.1-0.20260630192304-61012e2ae9bf
 	github.com/egoist/mygo v0.10.0
 	github.com/google/uuid v1.6.0
