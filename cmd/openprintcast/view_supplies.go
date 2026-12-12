@@ -8,11 +8,13 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
-// deviceSupplyReader is the backend capability of reading supply levels;
-// the production backend implements it behind the small Backend interface,
-// so the row reaches it by assertion — a backend without it shows nothing.
-type deviceSupplyReader interface {
-	SupplyLevels(printer string) ([]core.Supply, string)
+// suppliesFor is the service's last supply reading for the printer, or
+// nil when it has none: rows of unread printers stay quiet.
+func (a *bridgeApp) suppliesFor(p *core.PrinterInfo) []core.Supply {
+	if d, ok := a.details[p.WindowsName]; ok {
+		return d.Supplies
+	}
+	return nil
 }
 
 // Ink strip metrics. The strip follows the print-dialog pattern: one small
@@ -42,11 +44,7 @@ var supplyInkColors = map[string]ui.Color{
 // ink" at a glance, and the waste container's meaning is the opposite
 // direction, which a bar cannot tell without words.
 func (a *bridgeApp) supplyStripNote(c *ui.Context, p *core.PrinterInfo) func() {
-	reader, ok := a.backend.(deviceSupplyReader)
-	if !ok {
-		return nil
-	}
-	supplies, _ := reader.SupplyLevels(p.WindowsName)
+	supplies := a.suppliesFor(p)
 	var inks []core.Supply
 	for _, supply := range supplies {
 		if !supply.Receptacle && (supply.Kind == core.SupplyInk || supply.Kind == core.SupplyToner) {
@@ -106,12 +104,6 @@ func supplyStripColor(c *ui.Context, supply core.Supply) ui.Color {
 	return c.Theme().Accent
 }
 
-// deviceFactsReader reads what the device says about itself, behind the
-// same assertion as the supplies.
-type deviceFactsReader interface {
-	DeviceFacts(printer string) (serial, firmware string, stateReasons []string, totalPages int, pagesKnown bool)
-}
-
 // supplyRowBarHeight shapes the Supply Levels tab's full-size bars.
 const supplyRowBarHeight = 6
 
@@ -122,14 +114,10 @@ const supplyRowBarHeight = 6
 // of pretending anything.
 func (a *bridgeApp) sheetSupplies(c *ui.Context, p *core.PrinterInfo) {
 	t := c.Theme()
-	var supplies []core.Supply
-	if reader, ok := a.backend.(deviceSupplyReader); ok {
-		supplies, _ = reader.SupplyLevels(p.WindowsName)
-	}
+	supplies := a.suppliesFor(p)
 	facts := ""
-	if reader, ok := a.backend.(deviceFactsReader); ok {
-		serial, firmware, _, totalPages, pagesKnown := reader.DeviceFacts(p.WindowsName)
-		facts = localizedDeviceFactsLine(c.Locale(), serial, firmware, totalPages, pagesKnown)
+	if d, ok := a.details[p.WindowsName]; ok {
+		facts = localizedDeviceFactsLine(c.Locale(), d.Facts.Serial, d.Facts.Firmware, d.Facts.TotalPages, d.Facts.PagesKnown)
 	}
 	if len(supplies) == 0 {
 		captionText(c, "No readings yet. Levels appear here when the printer answers.", t.TextMuted)

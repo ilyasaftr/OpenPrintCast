@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
+	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
 	"github.com/ilyasaftr/OpenPrintCast/internal/reach"
 	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
@@ -282,10 +282,17 @@ func (c ctxFixer) Apply(ctx context.Context, _ bool) error {
 	return nil
 }
 
-func TestReachListenAdaptsTheServerState(t *testing.T) {
-	shared := bridgenet.NewSharedState(nil, nil)
-	if got := reachListen(shared)(); got.Attempted || got.Listening {
-		t.Fatalf("a fresh server reads as %+v", got)
+func TestServiceReachListenAdaptsTheSnapshot(t *testing.T) {
+	app := newTestApp(t)
+	if got := app.serviceReachListen(); got.Attempted || got.Listening {
+		t.Fatalf("no snapshot reads as %+v", got)
+	}
+	app.serviceListen = ipc.ListenStatus{Attempted: true, Listening: true, Addr: "[::]:631"}
+	if got := app.serviceReachListen(); !got.Attempted || !got.Listening || got.Addr != "[::]:631" {
+		t.Fatalf("snapshot reads as %+v", got)
+	}
+	if got := app.serverLine(); got != "listening on [::]:631" {
+		t.Fatalf("serverLine = %q", got)
 	}
 }
 

@@ -13,24 +13,41 @@ import (
 // failingStore is a configStore whose Save always fails.
 type failingStore struct{ saves int }
 
-func (f *failingStore) Save(core.AppConfig) error { f.saves++; return errors.New("disk full") }
-func (f *failingStore) Location() string          { return "nowhere" }
+func (f *failingStore) SaveUIPrefs(core.AppConfig) error { f.saves++; return errors.New("disk full") }
+func (f *failingStore) Location() string                 { return "nowhere" }
 
 func TestFailedSaveReachesTheUser(t *testing.T) {
 	app := newTestApp(t)
-	store := &failingStore{}
-	app.store = store
+	// Sharing changes save through the service; when it cannot be
+	// reached the user is told the change was not saved.
+	fakeEngineOf(app).err = errors.New("pipe closed")
 	logged := captureLogs(t)
 	tt := ui.NewTester(app.view, 860, 620)
 	if err := tt.Click("Share EPSON L3210 Series"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if store.saves == 0 || !tt.HasText(saveFailedNotice) {
+	if !tt.HasText("Couldn't reach the OpenPrintCast service. Your change was not saved.") {
 		t.Fatalf("a failed save was not shown; texts: %q", tt.Texts())
 	}
-	if !strings.Contains(logged.String(), "save failed") {
+	if !strings.Contains(logged.String(), "service call failed") {
 		t.Fatalf("the failure was not logged: %q", logged.String())
+	}
+}
+
+func TestFailedUIPrefsSaveReachesTheUser(t *testing.T) {
+	app := newTestApp(t)
+	store := &failingStore{}
+	app.store = store
+	app.cfg.Language = "de"
+	app.saveConfig("save language")
+	if store.saves == 0 {
+		t.Fatal("UI prefs save was not attempted")
+	}
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.Frame()
+	if !tt.HasText(saveFailedNotice) {
+		t.Fatalf("a failed UI-prefs save was not shown; texts: %q", tt.Texts())
 	}
 }
 

@@ -85,14 +85,22 @@ func newNetworkChecker(listen func() reach.Listen, port int) networkChecker {
 	return reach.Checker{Collector: reach.NewCollector(), Listen: listen, LocalIP: bridgenet.OutboundIP, Port: port}
 }
 
-// setupNetworkCheck wires the production checker, fixer and clipboard, and
-// makes the server's listening reports trigger a check.
+// setupNetworkCheck wires the production checker, fixer and clipboard.
+// The service's listening reports trigger a check through
+// onServerListenChanged, called when a snapshot or event changes them.
 func (a *bridgeApp) setupNetworkCheck() {
 	m := a.network()
-	m.checker = newNetworkChecker(reachListen(a.shared), bridgenet.DefaultPort)
+	m.checker = newNetworkChecker(a.serviceReachListen, bridgenet.DefaultPort)
 	m.fixer = winfw.Fixer{Port: bridgenet.DefaultPort}
 	m.clipboard = mygo.Clipboard
-	a.shared.ObserveListen(func(bridgenet.ListenStatus) { mygo.RunOnMain(a.onServerListenChanged) })
+}
+
+// serviceReachListen adapts the service's reported listening state for
+// the checker. The tray never binds the port, so its own sockets say
+// nothing; only the engine's snapshot and listen events count.
+func (a *bridgeApp) serviceReachListen() reach.Listen {
+	s := a.serviceListen
+	return reach.Listen{Attempted: s.Attempted, Listening: s.Listening, Addr: s.Addr, Err: s.Err}
 }
 
 // onServerListenChanged runs on the UI thread when the server started
@@ -305,22 +313,21 @@ func (a *bridgeApp) diagnostics() string {
 	return diagnosticsText(facts, state.Result(), state.HasResult())
 }
 
-// serverLine says whether the IPP server is listening.
+// serverLine says whether the service's IPP server is listening, from
+// its latest snapshot.
 func (a *bridgeApp) serverLine() string {
-	if a.shared == nil {
-		return "unknown"
+	if !a.clientConnected() {
+		return "service disconnected"
 	}
-	status := a.shared.ListenStatus()
-	if !status.Attempted() {
+	status := a.serviceListen
+	if !status.Attempted {
 		return "not started yet"
 	}
-	return status.String()
-}
-
-// reachListen adapts the server's listening state for the checker.
-func reachListen(r bridgenet.ListenStatusReader) func() reach.Listen {
-	return func() reach.Listen {
-		s := r.ListenStatus()
-		return reach.Listen{Attempted: s.Attempted(), Listening: s.Listening, Addr: s.Addr, Err: s.Err}
+	if status.Listening {
+		return "listening on " + status.Addr
 	}
+	if status.Err != "" {
+		return "not listening: " + status.Err
+	}
+	return "not listening"
 }

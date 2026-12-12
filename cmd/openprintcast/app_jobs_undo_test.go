@@ -32,7 +32,7 @@ func appWithRealHistory(t *testing.T) (*bridgeApp, string) {
 	jobs := &core.JobLog{}
 	app := newTestApp(t)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
-	app.jobHistory = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).history = attachJobHistory(jobs, path, true)
 	app.tab = tabJobs
 	jobs.Push(storedJob("f1", "one.pdf", core.JobCompleted))
 	jobs.Push(core.JobEntry{ID: "p1", PrinterID: "printer-epson", Filename: "live.pdf", Status: core.JobPrinting})

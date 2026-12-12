@@ -40,8 +40,9 @@ func (a *bridgeApp) folderDestinationCount() int {
 	return 0
 }
 
-// publishPrinters pushes a snapshot copy to the server thread so the UI
-// slice is never shared across goroutines.
+// publishPrinters refreshes the local mirror from the UI slice, so the
+// jobs page, tray menu and status counts render the same list. The
+// service holds the authoritative copy; this never advertises.
 func (a *bridgeApp) publishPrinters() {
 	snapshot := append([]core.PrinterInfo(nil), a.printers...)
 	if folder, ok := a.folderPrinter(); ok {
@@ -63,13 +64,10 @@ func windowsNames(printers []core.PrinterInfo) []string {
 }
 
 // printersChanged applies an edit to the printer list everywhere: the
-// server thread (which re-advertises), the config file and the tray tip.
+// service (which re-advertises and persists), the mirror and the tray tip.
 func (a *bridgeApp) printersChanged() {
 	a.publishPrinters()
 	a.persistPrinters()
-	if a.ipcAdapter != nil {
-		a.ipcAdapter.emit(ipcEvent{Event: "printers"})
-	}
 	a.syncTray()
 }
 

@@ -52,9 +52,10 @@ func (e *Error) Error() string { return e.Message }
 // Event is one pushed change on an events connection.
 type Event struct {
 	Version int            `json:"v"`
-	Event   string         `json:"event"` // job, paused, printers, config
+	Event   string         `json:"event"` // job, paused, printers, config, jobs, listen
 	Job     *core.JobEntry `json:"job,omitempty"`
 	Paused  *bool          `json:"paused,omitempty"`
+	Listen  *ListenStatus  `json:"listen,omitempty"`
 }
 
 // Printer is the wire form of core.PrinterInfo, including the runtime
@@ -102,15 +103,53 @@ func (p Printer) ToCore() core.PrinterInfo {
 	return out
 }
 
+// ListenStatus is the IPP server's listening state as the engine
+// reports it; clients never guess it from their own sockets.
+type ListenStatus struct {
+	Attempted bool   `json:"attempted"`
+	Listening bool   `json:"listening"`
+	Addr      string `json:"addr,omitempty"`
+	Err       string `json:"err,omitempty"`
+}
+
+// DeviceFacts is what a printer says about itself, read by the engine.
+type DeviceFacts struct {
+	Serial       string   `json:"serial,omitempty"`
+	Firmware     string   `json:"firmware,omitempty"`
+	StateReasons []string `json:"state_reasons,omitempty"`
+	TotalPages   int      `json:"total_pages,omitempty"`
+	PagesKnown   bool     `json:"pages_known,omitempty"`
+}
+
+// PrinterDetails is the live per-printer state only the engine can
+// read: queue condition, supply levels, device facts and the IPP/2.0
+// compatibility verdict. Status is the winspool queue-state code
+// ("ready", "printing", "paused", "offline", "unknown").
+type PrinterDetails struct {
+	WindowsName string        `json:"windows_name"`
+	Status      string        `json:"status"`
+	Reasons     []string      `json:"reasons,omitempty"`
+	Supplies    []core.Supply `json:"supplies,omitempty"`
+	Facts       DeviceFacts   `json:"facts"`
+	CompatGaps  []string      `json:"compat_gaps,omitempty"`
+	CompatKnown bool          `json:"compat_known"`
+}
+
 // Status is the engine snapshot clients render from.
 type Status struct {
-	Version  string          `json:"version"`
-	Mode     string          `json:"mode"` // service or headless
-	Host     string          `json:"host"`
-	Paused   bool            `json:"paused"`
-	Config   core.AppConfig  `json:"config"`
-	Printers []Printer       `json:"printers"`
-	Jobs     []core.JobEntry `json:"jobs"`
+	Version  string           `json:"version"`
+	Mode     string           `json:"mode"` // service or headless
+	Host     string           `json:"host"`
+	Paused   bool             `json:"paused"`
+	Config   core.AppConfig   `json:"config"`
+	Printers []Printer        `json:"printers"`
+	Jobs     []core.JobEntry  `json:"jobs"`
+	Details  []PrinterDetails `json:"details,omitempty"`
+	Listen   ListenStatus     `json:"listen"`
+	// ConfigPath and LogDir name the files the engine owns, so the
+	// tray's About page and Open Log point at the service's files.
+	ConfigPath string `json:"config_path,omitempty"`
+	LogDir     string `json:"log_dir,omitempty"`
 }
 
 // ClientInfo is what the platform layer knows about a connection, for
@@ -146,8 +185,8 @@ func Authorize(method string, client ClientInfo) error {
 		Message: "this change needs administrator rights; run OpenPrintCast as administrator"}
 }
 
-// Handler is the control surface an IPC server exposes: the headless
-// engine, or the standalone tray through its adapter.
+// Handler is the control surface an IPC server exposes: the engine
+// that owns sharing (the Windows service, or serve --headless).
 type Handler interface {
 	Call(method string, params json.RawMessage) (any, error)
 	SubscribeEvents() (<-chan Event, func())
@@ -360,7 +399,8 @@ func SubscribeEvents(ctx context.Context, fn func(Event)) error {
 }
 
 // Probe reports whether an engine is serving IPC, returning its
-// status snapshot. The tray uses it to choose client vs standalone mode.
+// status snapshot. The tray uses it to connect, or to show its setup
+// state when no engine answers.
 func Probe(timeout time.Duration) (Status, *Client, bool) {
 	client, err := Dial(timeout)
 	if err != nil {

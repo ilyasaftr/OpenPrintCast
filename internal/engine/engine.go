@@ -12,11 +12,10 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
 )
 
-// engine is the headless core of the bridge: config, spooler backend,
+// Engine is the core of the bridge: config, spooler backend,
 // discovered printers, the shared state the IPP server reads, and job
-// history — everything newBridgeApp wires up, minus mygo and the UI.
-// The Windows service and `serve --headless` run an engine; the tray app
-// keeps its own wiring for now and becomes an IPC client in a later slice.
+// history. The Windows service runs it (serve --headless runs it in the
+// foreground for debugging); the tray is only its IPC client.
 type Engine struct {
 	// mu guards cfg and printers against IPC clients; the IPP server
 	// only ever reads snapshots through SharedState.
@@ -34,10 +33,16 @@ type Engine struct {
 
 	eventsMu  sync.Mutex
 	listeners map[chan ipc.Event]bool
+
+	// compatCache holds IPP/2.0 verdicts by printer ID (see details.go).
+	compatCache map[string]compatEntry
+	// onVerboseLogging applies the verbose-logging setting to the host
+	// process logger; nil means the host has no logger to switch.
+	onVerboseLogging func(bool)
 }
 
-// Options parameterises New. The zero value is the standalone
-// headless engine: per-user paths, system backend, all queues.
+// Options parameterises New. The zero value is a headless engine
+// over per-user paths, the system backend and all queues.
 type Options struct {
 	// paths locates config, logs and job history; the zero value means
 	// UserDataPaths().
@@ -55,6 +60,10 @@ type Options struct {
 	Mode string
 	// Version is reported in IPC status.
 	Version string
+	// OnVerboseLogging is called with the persisted verbosity at
+	// startup and whenever a client changes it, so the service log
+	// follows the setting the tray switch controls.
+	OnVerboseLogging func(bool)
 }
 
 // New loads the config from opts.Paths, seeds printers from the
@@ -96,7 +105,15 @@ func New(opts Options) *Engine {
 	e := &Engine{
 		cfg: cfg, paths: paths, backend: backend, host: host, mode: mode, version: opts.Version,
 		printers: printers, shared: shared, history: history,
+		onVerboseLogging: opts.OnVerboseLogging,
 	}
+	if e.onVerboseLogging != nil {
+		e.onVerboseLogging(cfg.VerboseLogging)
+	}
+	shared.ObserveListen(func(bridgenet.ListenStatus) {
+		listen := e.listenStatus()
+		e.emit(ipc.Event{Event: "listen", Listen: &listen})
+	})
 	shared.Jobs.Observe(func(job core.JobEntry) {
 		e.emit(ipc.Event{Event: "job", Job: &job})
 	})

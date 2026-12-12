@@ -1,35 +1,24 @@
 package main
 
-import ()
+import "errors"
 
-// history is the job history, never nil.
-func (a *bridgeApp) history() jobHistory {
-	if a.jobHistory == nil {
-		return nopJobHistory{}
-	}
-	return a.jobHistory
-}
-
-// keepJobHistoryChanged applies the Keep job history switch: turning it
-// off stops recording and erases the stored file at once, turning it on
-// starts recording (what was erased is not recovered). Then it saves.
-// When the stored history could not be erased the user is told, since
-// turning the switch off promised that nothing stays on disk.
+// keepJobHistoryChanged saves the Keep job history switch through the
+// service, which stops recording and erases the stored file at once
+// when it turns off (turning it on resumes recording; what was erased
+// is not recovered). When the stored history could not be erased the
+// user is told, since turning the switch off promised that nothing
+// stays on disk.
 func (a *bridgeApp) keepJobHistoryChanged() {
-	keep := a.cfg.KeepJobHistory
-	a.history().SetEnabled(keep)
-	if !keep && a.clearStoredHistory("history turned off") != nil {
+	a.cfg.ReversePageOrder = a.reversePageOrder
+	a.cfg.AutoRotateToFit = a.autoRotateToFit
+	a.cfg.MaxRenderDPI = a.maxRenderDPI
+	err := a.clientCallErr("config.set", patchFromConfig(a.cfg))
+	var ipcErr *ipcError
+	if errors.As(err, &ipcErr) && ipcErr.Code == "history_clear_failed" {
 		a.notices.PostError(historyEraseFailedText)
 	}
-	a.persistSettings()
-}
-
-// clearStoredHistory erases the stored history. A failure is logged under
-// reason and returned, so the caller can tell the user.
-func (a *bridgeApp) clearStoredHistory(reason string) error {
-	err := a.history().Clear()
-	if err != nil {
-		componentLogger(componentHistory).Warn("could not clear job history", "reason", reason, "err", err)
+	if err := a.store.SaveUIPrefs(a.cfg); err != nil {
+		componentLogger(componentConfig).Error("save failed", "action", "save config", "err", err)
+		a.notices.PostError(saveFailedNotice)
 	}
-	return err
 }

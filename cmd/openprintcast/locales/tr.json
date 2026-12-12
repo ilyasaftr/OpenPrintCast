@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "631 numaralı bağlantı noktası üzerinde dinleme başlatılamadı. Onu kullanan herhangi bir programdan çıkın ve tekrar kontrol edin.",
   "looking_for_printers_added_to_windows": "Windows'a eklenen yazıcılar aranıyor",
   "scanning_for_printers_5d92341e": "Yazıcılar taranıyor",
-  "not_connected_to_a_network_8e42d189": "Bir ağa bağlı değil."
+  "not_connected_to_a_network_8e42d189": "Bir ağa bağlı değil.",
+  "service_not_running": "OpenPrintCast hizmeti çalışmıyor, bu yüzden yazıcılar paylaşılmıyor.",
+  "install_service": "Hizmeti Yükle",
+  "start_service": "Hizmeti Başlat",
+  "repair_service": "Hizmeti Onar",
+  "couldnt_set_up_service": "OpenPrintCast hizmeti kurulamadı.",
+  "admin_prompt_cancelled": "Yönetici istemi iptal edildi.",
+  "service_disconnected": "Hizmet bağlantısı kesildi"
 }

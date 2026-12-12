@@ -27,6 +27,7 @@ func (a *bridgeApp) view(c *ui.Context) {
 	a.netTick(c)
 	ui.Column(c).Fill().Padding(pagePadding).Gap(sectionGap).Children(func() {
 		a.viewHeader(c)
+		a.viewSetupBanner(c)
 		a.viewBanner(c)
 		a.viewTabs(c)
 		switch a.tab {
@@ -87,11 +88,12 @@ func (a *bridgeApp) statusMarker(c *ui.Context, lvl level) {
 // pauseButton is Resume (primary) while paused, Pause (secondary) otherwise.
 // Both have one width, so the status pill beside them does not move.
 func (a *bridgeApp) pauseButton(c *ui.Context) {
+	disabled := !a.clientConnected()
 	if a.paused {
-		if ui.PrimaryButton(c, localize(c.Locale(), "Resume")).Width(pauseButtonWidth).Clicked() {
+		if ui.PrimaryButton(c, localize(c.Locale(), "Resume")).Width(pauseButtonWidth).AccessDisabled(disabled).Clicked() {
 			a.setPaused(false)
 		}
-	} else if ui.Button(c, localize(c.Locale(), "Pause")).Width(pauseButtonWidth).Clicked() {
+	} else if ui.Button(c, localize(c.Locale(), "Pause")).Width(pauseButtonWidth).Disabled(disabled).Clicked() {
 		a.setPaused(true)
 	}
 }

@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "ポート 631 でのリッスンを開始できませんでした。ポート 631 を使用しているプログラムを終了して、もう一度確認してください。",
   "looking_for_printers_added_to_windows": "Windows に追加されたプリンターを探しています",
   "scanning_for_printers_5d92341e": "プリンターをスキャンしています",
-  "not_connected_to_a_network_8e42d189": "ネットワークに接続されていません。"
+  "not_connected_to_a_network_8e42d189": "ネットワークに接続されていません。",
+  "service_not_running": "OpenPrintCast サービスが実行されていないため、プリンターは共有されていません。",
+  "install_service": "サービスをインストール",
+  "start_service": "サービスを開始",
+  "repair_service": "サービスを修復",
+  "couldnt_set_up_service": "OpenPrintCast サービスを設定できませんでした。",
+  "admin_prompt_cancelled": "管理者プロンプトがキャンセルされました。",
+  "service_disconnected": "サービスが切断されました"
 }

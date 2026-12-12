@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,7 +17,7 @@ const (
 )
 
 // jobCanceler stops an in-flight job by its job-log id; it reports whether
-// a running job was actually cancelled. *SharedState implements it.
+// a running job was actually cancelled. The IPC canceler implements it.
 type jobCanceler interface {
 	CancelJob(id string) bool
 }
@@ -35,14 +36,17 @@ func (a *bridgeApp) cancelJob(entry core.JobEntry) string {
 // of erasing the stored history, if any.
 func (a *bridgeApp) clearFinishedJobs() (core.ClearedJobs, error) {
 	cleared := a.shared.Jobs.TakeFinished()
-	if a.inClientMode() {
-		var dropped []core.JobEntry
-		if err := a.client.Call("jobs.clear_finished", nil, &dropped); err != nil {
-			return cleared, err
-		}
-		return cleared, nil
+	var result struct {
+		Jobs         []core.JobEntry `json:"jobs"`
+		HistoryError string          `json:"history_error"`
 	}
-	return cleared, a.clearStoredHistory("clear finished")
+	if err := a.client.Call("jobs.clear_finished", nil, &result); err != nil {
+		return cleared, err
+	}
+	if result.HistoryError != "" {
+		return cleared, errors.New(result.HistoryError)
+	}
+	return cleared, nil
 }
 
 // clearedMessage tells the user what Clear Finished did: the page always
@@ -98,14 +102,15 @@ func (u *clearUndo) Undo() {
 	if restored == 0 {
 		return
 	}
-	if a.inClientMode() {
-		_ = a.client.Call("jobs.reinstate",
-			map[string]any{"jobs": u.cleared.Entries()}, nil)
-		msg := localizedJobToast(a.currentLocale(), restoredMessage(restored, nil))
-		a.notices.Post(ui.Toast{ID: msg, Title: msg})
-		return
+	var result struct {
+		Restored     bool   `json:"restored"`
+		HistoryError string `json:"history_error"`
 	}
-	if err := a.history().Restore(u.cleared.Entries()); err != nil {
+	err := a.client.Call("jobs.reinstate", map[string]any{"jobs": u.cleared.Entries()}, &result)
+	if err == nil && result.HistoryError != "" {
+		err = errors.New(result.HistoryError)
+	}
+	if err != nil {
 		componentLogger(componentHistory).Warn("could not restore job history", "err", err)
 		a.notices.PostError(localizedJobToast(a.currentLocale(), restoredMessage(restored, err)))
 		return

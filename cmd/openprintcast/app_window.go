@@ -5,8 +5,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
 )
 
 // appTitle names the app in the window, tray tooltip and header.
@@ -100,21 +98,16 @@ func (a *bridgeApp) syncTray() {
 // setPaused flips the paused flag in the UI and the server thread, then
 // refreshes the window and the tray menu label together.
 func (a *bridgeApp) setPaused(paused bool) {
-	if a.inClientMode() {
-		method := "pause"
-		if !paused {
-			method = "resume"
-		}
-		if !a.clientCall(method, nil) {
-			a.invalidateWindow() // snap the button back
-			return
-		}
+	method := "pause"
+	if !paused {
+		method = "resume"
+	}
+	if !a.clientCall(method, nil) {
+		a.invalidateWindow() // snap the button back
+		return
 	}
 	a.paused = paused
 	a.shared.SetPaused(paused)
-	if a.ipcAdapter != nil {
-		a.ipcAdapter.emit(ipcEvent{Event: "paused", Paused: &paused})
-	}
 	a.syncTray()
 	a.invalidateWindow()
 }
@@ -142,30 +135,17 @@ func (a *bridgeApp) registerAppHandlers(cancel context.CancelFunc) {
 	mygo.App.WhenReady(a.onReady)
 }
 
-// run starts the server goroutine and the mygo event loop. It returns when
-// the app quits.
+// run starts the service sync loop and the mygo event loop. It returns
+// when the app quits.
 func (a *bridgeApp) run() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.ctx = ctx
 	a.cancel = cancel
 	a.network().ctx = ctx
-	if a.inClientMode() {
-		// The service owns the IPP port and the IPC channel; the tray
-		// only syncs from it. Never start a competing server, even if
-		// the service stops mid-session.
-		go a.clientLoop(ctx)
-	} else {
-		go runServerForever(ctx, a.shared, bridgenet.DefaultPort)
-		a.serveStandaloneIPC(ctx)
-	}
-
-	if a.printerStatus != nil {
-		go a.printerStatus.Run(ctx, a.printerNames.Get, statusPollInterval)
-	}
-
-	if a.printerCompat != nil {
-		go a.printerCompat.Run(ctx, a.printerList.Get, compatibilityInterval)
-	}
+	// The service owns the IPP port and the IPC channel; the tray only
+	// syncs from it. Never start a competing server, even if the
+	// service stops mid-session: the setup state takes over instead.
+	go a.clientLoop(ctx)
 
 	a.updates().Start(ctx)
 

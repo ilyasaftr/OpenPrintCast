@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
+	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
 	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
-	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
 )
 
 // version is the bridge version reported at startup. Release builds stamp
@@ -21,9 +20,11 @@ var version = "dev"
 // development builds retain the release-page fallback.
 var mygoUpdaterBuild = "false"
 
-// bridgeApp is the UI-owned model: printer selection, job snapshots, the
-// paused flag, render settings, and the window/tray handles. The IPP
-// server thread never touches it directly; both sides meet in SharedState.
+// bridgeApp is the tray's view-model over the service's IPC snapshots:
+// printer selection, job snapshots, the paused flag, render settings,
+// and the window/tray handles. Sharing itself lives in the service;
+// shared is only a local mirror of its printers and jobs for rendering,
+// never a server.
 type bridgeApp struct {
 	printers          []core.PrinterInfo
 	tab               int
@@ -58,18 +59,36 @@ type bridgeApp struct {
 	store    configStore
 	cfg      core.AppConfig
 	locale   *localeState
-	backend  winspool.Backend
 
-	// printerStatus caches live printer conditions for the view; the
-	// monitor polls off the UI thread, fed by printerNames. nil means no
-	// status is known (the view then says "Status unknown").
+	// details caches the service's live per-printer state (supplies,
+	// device facts) by Windows name, from the latest snapshot.
+	details map[string]ipc.PrinterDetails
+	// serviceListen, serviceConfigPath and serviceLogDir describe the
+	// engine from its latest snapshot: whether IPP is listening and
+	// where its config and logs live.
+	serviceListen     ipc.ListenStatus
+	serviceConfigPath string
+	serviceLogDir     string
+	// service is the SCM state behind the setup banner when the engine
+	// is unreachable; setupBusy guards the elevated setup action.
+	service   serviceState
+	setupBusy bool
+	// runSetup replaces the elevated service setup in tests (nil: the
+	// production helper); serviceStatus replaces the SCM query.
+	runSetup      func(action string) error
+	serviceStatus func() (serviceState, error)
+	// setupRunner runs setup off the UI thread (nil: a goroutine).
+	setupRunner scanRunner
+
+	// printerStatus caches live printer conditions for the view, fed
+	// from the service's snapshots. nil means no status is known (the
+	// view then says "Status unknown").
 	printerStatus *statusMonitor
 	printerNames  nameSnapshot
 
 	// printerCompat caches whether each shared printer's driver reports
-	// what IPP/2.0 needs; its monitor checks off the UI thread, fed by
-	// printerList. nil means nothing is known (the view then shows no
-	// warning).
+	// what IPP/2.0 needs, fed from the service's snapshots. nil means
+	// nothing is known (the view then shows no warning).
 	printerCompat *compatibilityMonitor
 	printerList   printerSnapshot
 
@@ -130,19 +149,14 @@ type bridgeApp struct {
 	updateInstallFailed bool
 	updateInstallBeta   bool
 
-	// jobHistory records finished jobs across restarts; the Keep job
-	// history switch and Clear Finished act on it (nil: no history).
-	jobHistory jobHistory
-
 	// raiseWindow replaces show when a tab is brought up, in tests (nil:
 	// show).
 	raiseWindow func()
 
-	// client is set when the tray is a client of the service/headless
-	// engine; nil means standalone, where the tray owns sharing and
-	// serves IPC itself through ipcAdapter.
-	client     *trayClient
-	ipcAdapter *trayIPCAdapter
+	// client is the tray's link to the engine that owns sharing. It is
+	// always set in production; when the service is unreachable it
+	// reports disconnected and the setup banner offers to fix that.
+	client *trayClient
 
 	win      *mygo.Window
 	tray     *mygo.Tray
@@ -151,68 +165,18 @@ type bridgeApp struct {
 	cancel   context.CancelFunc
 }
 
-// newBridgeApp loads the config, seeds printers from the spooler, and
-// builds the shared handoff for the server thread. logs is the running
-// logger, which takes on the persisted verbosity.
+// newBridgeApp builds the tray model. The tray never shares printers
+// itself: it connects to the engine that owns sharing (the Windows
+// service, or a headless debug process) and renders its snapshots. When
+// no engine answers it still opens, in the setup state, so the user can
+// install or start the service from the banner; it keeps polling and
+// connects on its own once the service is up.
 func newBridgeApp(logs logControl) *bridgeApp {
 	store := newFileConfigStore()
-	cfg := store.Load()
-	// If an engine already owns sharing (Windows service or headless),
-	// the tray becomes its client instead of starting a competing
-	// server. The probe is short: standalone startup must not stall.
+	local := store.Load()
 	if status, client, ok := probeIPC(400 * time.Millisecond); ok {
-		return newClientBridgeApp(logs, store, cfg, status, client)
+		return newClientBridgeApp(logs, store, local, status, client)
 	}
-	cfg.Language = normalizeLanguage(cfg.Language)
-	mygo.Updater.SetPrereleases(cfg.UpdateBeta)
-	mygo.App.SetLocale(localeTag(cfg.Language))
-	applyLoggingConfig(logs, cfg)
-
-	host := bridgenet.HostLabel()
-	backend := winspool.NewSystemBackend()
-	backend.SetRenderSettings(renderSettingsFrom(cfg))
-	applyReadSupplyLevels(backend, cfg)
-	printers := discoverPrinters(backend, host, cfg.Printers)
-
-	shared := bridgenet.NewSharedState(printers, &core.JobLog{})
-	shared.SetSpooler(backend)
-	history := attachJobHistory(shared.Jobs, jobHistoryPath(), cfg.KeepJobHistory)
-	app := &bridgeApp{
-		printers:           printers,
-		tab:                tabFromName(cfg.LastTab),
-		settingsSection:    sectionIDOrDefault(cfg.LastSettingsSection),
-		paused:             shared.IsPaused(),
-		reversePageOrder:   cfg.ReversePageOrder,
-		autoRotateToFit:    cfg.AutoRotateToFit,
-		maxRenderDPI:       cfg.MaxRenderDPI,
-		shared:             shared,
-		canceler:           shared,
-		store:              store,
-		cfg:                cfg,
-		locale:             newLocaleState(localeTag(cfg.Language)),
-		backend:            backend,
-		host:               host,
-		logs:               logs,
-		openPath:           shellOpenPath,
-		startupEntry:       mygoStartupItem{},
-		myGoUpdaterEnabled: canUseMyGoUpdater(),
-		jobHistory:         history,
-	}
-	app.notifyHealth = &notificationHealth{}
-	app.closeHint = trayHint{notifier: systemNotifier{onClick: app.show, health: app.notifyHealth}, locale: app.locale.Locale}
-	app.update = newUpdateService(app, resolveUpdateSetup(version, updateFeedURL, os.Getenv))
-	app.announcer = newJobFailureAnnouncer(
-		systemNotifier{onClick: app.showJobs, health: app.notifyHealth}, shared, shared, cfg.NotifyOnFailure, app.locale.Locale,
-	)
-	shared.Jobs.Observe(app.announcer.OnJob)
-	tally := &failureTally{changed: app.invalidateFromBackground}
-	app.failures = tally
-	shared.Jobs.Observe(tally.OnJob)
-	app.printerStatus = newStatusMonitor(backend, app.invalidateFromBackground)
-	app.printerCompat = newCompatibilityMonitor(sharedCompatibility{shared}, nil, app.invalidateFromBackground)
-	app.setupNetworkCheck()
-	app.persistPrinters()
-	app.publishPrinters()
-	componentLogger(componentApp).Info("dashboard ready", "printers", app.sharedPrinterCount())
-	return app
+	componentLogger(componentApp).Warn("service unreachable; tray opens in setup state")
+	return newClientBridgeApp(logs, store, local, ipcStatus{}, nil)
 }

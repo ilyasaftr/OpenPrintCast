@@ -15,6 +15,9 @@ type fakeTrayActions struct{ calls []string }
 func (f *fakeTrayActions) show()         { f.calls = append(f.calls, "show") }
 func (f *fakeTrayActions) togglePaused() { f.calls = append(f.calls, "toggle") }
 func (f *fakeTrayActions) openLog()      { f.calls = append(f.calls, "log") }
+func (f *fakeTrayActions) startServiceSetup() {
+	f.calls = append(f.calls, "setup")
+}
 func (f *fakeTrayActions) checkForUpdates() {
 	f.calls = append(f.calls, "updates")
 }

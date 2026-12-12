@@ -9,30 +9,31 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
+	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
 )
 
-// deviceBackend answers supply levels for the strip.
-type deviceBackend struct {
-	stubBackend
-}
-
-func (deviceBackend) DeviceFacts(string) (string, string, []string, int, bool) {
-	return "X2NZ461391", "RF11I5", nil, 13956, true
-}
-
-func (deviceBackend) SupplyLevels(string) ([]core.Supply, string) {
-	return []core.Supply{
-		{Name: "Black ink", Color: "black", Kind: core.SupplyInk, Level: 72},
-		{Name: "Cyan ink", Color: "cyan", Kind: core.SupplyInk, Level: 45},
-		{Name: "Magenta ink", Color: "magenta", Kind: core.SupplyInk, Level: 8},
-		{Name: "Yellow ink", Color: "yellow", Kind: core.SupplyInk, Level: 91},
-		{Name: "Maintenance box", Kind: core.SupplyWasteInk, Level: 34, Receptacle: true},
-	}, ""
+// deviceDetails is the service snapshot detail for the test printer:
+// supply levels and device facts as the engine reports them.
+func deviceDetails() map[string]ipcPrinterDetails {
+	return map[string]ipcPrinterDetails{
+		"EPSON L3210 Series": {
+			WindowsName: "EPSON L3210 Series",
+			Status:      "ready",
+			Supplies: []core.Supply{
+				{Name: "Black ink", Color: "black", Kind: core.SupplyInk, Level: 72},
+				{Name: "Cyan ink", Color: "cyan", Kind: core.SupplyInk, Level: 45},
+				{Name: "Magenta ink", Color: "magenta", Kind: core.SupplyInk, Level: 8},
+				{Name: "Yellow ink", Color: "yellow", Kind: core.SupplyInk, Level: 91},
+				{Name: "Maintenance box", Kind: core.SupplyWasteInk, Level: 34, Receptacle: true},
+			},
+			Facts: ipc.DeviceFacts{Serial: "X2NZ461391", Firmware: "RF11I5", TotalPages: 13956, PagesKnown: true},
+		},
+	}
 }
 
 func TestPrinterRowShowsInkStrip(t *testing.T) {
 	app := newTestApp(t)
-	app.backend = deviceBackend{}
+	app.details = deviceDetails()
 	tt := ui.NewTester(app.view, 860, 620)
 	tt.Advance(500 * time.Millisecond)
 	for _, want := range []string{"Black 72%", "Cyan 45%", "Magenta 8%", "Yellow 91%"} {
@@ -58,7 +59,7 @@ func TestPrinterRowQuietWithoutReadings(t *testing.T) {
 
 func TestSheetSupplyLevelsTab(t *testing.T) {
 	app := newTestApp(t)
-	app.backend = deviceBackend{}
+	app.details = deviceDetails()
 	tt := ui.NewTester(app.view, 860, 720)
 	tt.SetLocale("en")
 	if err := tt.Click("Name and location for EPSON L3210 Series"); err != nil {
@@ -90,7 +91,7 @@ func TestProbeInkStripVisual(t *testing.T) {
 		t.Skip("visual probe")
 	}
 	app := newTestApp(t)
-	app.backend = deviceBackend{}
+	app.details = deviceDetails()
 	tt := ui.NewTester(app.view, 860, 620)
 	tt.Advance(500 * time.Millisecond)
 	f, _ := os.Create("/tmp/probe-ink-strip.png")

@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -12,19 +12,25 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
-	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
 	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
-	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
+	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
 
-// Tray modes. The tray is either standalone (it owns sharing, as it
-// always has) or a client of the engine that owns sharing — the Windows
-// service or a headless process. Client mode never binds the IPP port or
-// the IPC channel, so tray and service work together: the service
-// prints before sign-in, the tray is its window.
+// The tray is a client of the engine that owns sharing — the Windows
+// service, or a headless debug process. It never binds the IPP port or
+// serves IPC, so tray and service work together: the service prints
+// before sign-in, the tray is its window. When no engine answers, the
+// tray shows its setup state and keeps polling to connect.
+// ipcCaller is the tray's link to the engine; *ipc.Client is the
+// production one, tests inject a fake engine.
+type ipcCaller interface {
+	Call(method string, params, out any) error
+	Close()
+}
+
 type trayClient struct {
 	mu        sync.Mutex
-	ipc       *ipcClient
+	ipc       ipcCaller
 	mode      string // engine mode reported over IPC: service or headless
 	connected atomic.Bool
 }
@@ -39,7 +45,7 @@ func (c *trayClient) Call(method string, params, out any) error {
 	return client.Call(method, params, out)
 }
 
-func (c *trayClient) replace(client *ipcClient) {
+func (c *trayClient) replace(client ipcCaller) {
 	c.mu.Lock()
 	old := c.ipc
 	c.ipc = client
@@ -49,9 +55,6 @@ func (c *trayClient) replace(client *ipcClient) {
 	}
 	c.connected.Store(client != nil)
 }
-
-// inClientMode reports whether the tray is a service client.
-func (a *bridgeApp) inClientMode() bool { return a.client != nil }
 
 // clientConnected reports whether the service link is up right now.
 func (a *bridgeApp) clientConnected() bool {
@@ -65,6 +68,11 @@ func (a *bridgeApp) clientConnected() bool {
 func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig,
 	status ipcStatus, client *ipcClient) *bridgeApp {
 	cfg := status.Config
+	if client == nil {
+		// Setup state: no snapshot yet, so show the last local config
+		// behind the setup banner until the service answers.
+		cfg = local
+	}
 	cfg.Language = local.Language
 	cfg.LastTab = local.LastTab
 	cfg.LastSettingsSection = local.LastSettingsSection
@@ -81,14 +89,13 @@ func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig
 	if host == "" {
 		host = bridgenet.HostLabel()
 	}
-	backend := winspool.NewSystemBackend()
 	printers := printersFromIPC(status.Printers)
 	shared := bridgenet.NewSharedState(printers, &core.JobLog{})
 	shared.Jobs.Restore(status.Jobs)
 	shared.SetPaused(status.Paused)
 
 	tc := &trayClient{ipc: client, mode: status.Mode}
-	tc.connected.Store(true)
+	tc.connected.Store(client != nil)
 	app := &bridgeApp{
 		printers:           printers,
 		tab:                tabFromName(cfg.LastTab),
@@ -102,13 +109,11 @@ func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig
 		store:              store,
 		cfg:                cfg,
 		locale:             newLocaleState(localeTag(cfg.Language)),
-		backend:            backend,
 		host:               host,
 		logs:               logs,
 		openPath:           shellOpenPath,
 		startupEntry:       mygoStartupItem{},
 		myGoUpdaterEnabled: canUseMyGoUpdater(),
-		jobHistory:         nopJobHistory{}, // the service owns history
 		client:             tc,
 	}
 	app.notifyHealth = &notificationHealth{}
@@ -119,17 +124,24 @@ func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig
 	)
 	tally := &failureTally{changed: app.invalidateFromBackground}
 	app.failures = tally
-	app.printerStatus = newStatusMonitor(backend, app.invalidateFromBackground)
-	app.printerCompat = newCompatibilityMonitor(sharedCompatibility{shared}, nil, app.invalidateFromBackground)
+	app.printerStatus = newStatusMonitor(nil, app.invalidateFromBackground)
+	app.printerCompat = newCompatibilityMonitor(nil, nil, app.invalidateFromBackground)
+	app.printerStatus.onNudge = app.requestServiceRefresh
+	app.printerCompat.onNudge = app.requestServiceRefresh
 	app.setupNetworkCheck()
-	app.publishPrinters()
-	componentLogger(componentApp).Info("tray connected to engine",
-		"mode", status.Mode, "printers", app.sharedPrinterCount())
+	if client != nil {
+		app.applyServiceSnapshot(status)
+	} else {
+		app.publishPrinters()
+		app.service = app.queryServiceState()
+	}
+	componentLogger(componentApp).Info("tray ready",
+		"connected", client != nil, "mode", status.Mode, "printers", app.sharedPrinterCount())
 	return app
 }
 
 // printersFromIPC converts wire printers back, dropping the Print to
-// Folder destination (the tray derives it from config, as standalone).
+// Folder destination (the tray derives it from config).
 func printersFromIPC(wire []ipcPrinter) []core.PrinterInfo {
 	printers := make([]core.PrinterInfo, 0, len(wire))
 	for _, p := range wire {
@@ -169,6 +181,23 @@ func (a *bridgeApp) applyServiceSnapshot(status ipcStatus) {
 	a.autoRotateToFit = a.cfg.AutoRotateToFit
 	a.maxRenderDPI = a.cfg.MaxRenderDPI
 	a.shared.SetPaused(status.Paused)
+	a.details = make(map[string]ipcPrinterDetails, len(status.Details))
+	for _, d := range status.Details {
+		a.details[d.WindowsName] = d
+	}
+	if a.printerStatus != nil {
+		a.printerStatus.applyDetails(status.Details)
+	}
+	if a.printerCompat != nil {
+		a.printerCompat.applyDetails(a.printers, status.Details)
+	}
+	listenChanged := a.serviceListen != status.Listen
+	a.serviceListen = status.Listen
+	a.serviceConfigPath = status.ConfigPath
+	a.serviceLogDir = status.LogDir
+	if listenChanged {
+		a.onServerListenChanged()
+	}
 	// Replace the job mirror wholesale; restored entries never notify.
 	mirror := &core.JobLog{}
 	mirror.Restore(status.Jobs)
@@ -200,9 +229,19 @@ func (a *bridgeApp) clientLoop(ctx context.Context) {
 	}
 }
 
+// requestServiceRefresh asks for a snapshot now instead of at the next
+// poll, as after a scan. It never blocks the caller.
+func (a *bridgeApp) requestServiceRefresh() {
+	if a.ctx == nil {
+		return
+	}
+	go a.refreshFromService(a.ctx)
+}
+
 func (a *bridgeApp) refreshFromService(ctx context.Context) {
 	var status ipcStatus
 	if err := a.client.Call("status", nil, &status); err != nil {
+		a.refreshServiceState()
 		if a.client.connected.Swap(false) {
 			componentLogger(componentApp).Warn("lost connection to engine", "err", err)
 			mygo.RunOnMain(func() { a.syncTray(); a.invalidateWindow() })
@@ -240,6 +279,15 @@ func (a *bridgeApp) clientEventLoop(ctx context.Context) {
 // the jobs badge react at once; the next status refresh reconciles the
 // rest.
 func (a *bridgeApp) onServiceEvent(event ipcEvent) {
+	if event.Event == "listen" && event.Listen != nil {
+		listen := *event.Listen
+		mygo.RunOnMain(func() {
+			a.serviceListen = listen
+			a.onServerListenChanged()
+			a.invalidateWindow()
+		})
+		return
+	}
 	if event.Event == "job" && event.Job != nil {
 		job := *event.Job
 		if a.announcer != nil {
@@ -256,269 +304,121 @@ func (a *bridgeApp) onServiceEvent(event ipcEvent) {
 // failure as a toast, returning whether it worked. The pipe is local, so
 // the call is fast; the deadline in ipcClient.call bounds the worst case.
 func (a *bridgeApp) clientCall(method string, params any) bool {
+	return a.clientCallErr(method, params) == nil
+}
+
+// clientCallErr is clientCall returning the failure, for callers that
+// tell partial failures apart (a history file that could not be erased
+// is not "your change was not saved").
+func (a *bridgeApp) clientCallErr(method string, params any) error {
 	if err := a.client.Call(method, params, nil); err != nil {
 		var ipcErr *ipcError
-		if errors.As(err, &ipcErr) && ipcErr.Code == "unauthorized" {
+		if errors.As(err, &ipcErr) && ipcErr.Code == "history_clear_failed" {
+			// The setting saved; the caller tells the user the stored
+			// history could not be erased.
+		} else if errors.As(err, &ipcErr) && ipcErr.Code == "unauthorized" {
 			a.notices.PostError("That change needs administrator rights. Run OpenPrintCast as administrator to change service settings.")
 		} else {
 			a.notices.PostError("Couldn't reach the OpenPrintCast service. Your change was not saved.")
 		}
 		componentLogger(componentApp).Warn("service call failed", "method", method, "err", err)
-		return false
+		return err
 	}
-	return true
+	return nil
 }
 
-// --- Standalone tray as IPC server -------------------------------------
+// --- Service setup ------------------------------------------------------
 //
-// In standalone mode the tray owns sharing, so it also serves the IPC
-// channel: CLI control commands work the same whether the engine is the
-// service, headless, or the tray itself. Calls run on the UI thread,
-// where the model lives.
+// When the engine is unreachable the tray offers the one action that
+// fixes it, chosen from the SCM state: install when there is no
+// service, start when it is stopped, repair (reinstall) when it claims
+// to run but does not answer. The action runs elevated through the same
+// helper pattern as the firewall fix; the poll loop then connects.
 
-type trayIPCAdapter struct {
-	app *bridgeApp
+const serviceSetupTimeout = 2 * time.Minute
 
-	mu        sync.Mutex
-	listeners map[chan ipcEvent]bool
-}
-
-func (t *trayIPCAdapter) SubscribeEvents() (<-chan ipcEvent, func()) {
-	ch := make(chan ipcEvent, 32)
-	t.mu.Lock()
-	if t.listeners == nil {
-		t.listeners = map[chan ipcEvent]bool{}
-	}
-	t.listeners[ch] = true
-	t.mu.Unlock()
-	return ch, func() {
-		t.mu.Lock()
-		delete(t.listeners, ch)
-		t.mu.Unlock()
-	}
-}
-
-func (t *trayIPCAdapter) emit(event ipcEvent) {
-	event.Version = ipcProtocolVersion
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	for ch := range t.listeners {
-		select {
-		case ch <- event:
-		default:
-		}
-	}
-}
-
-func (t *trayIPCAdapter) Call(method string, params json.RawMessage) (any, error) {
-	type outcome struct {
-		result any
-		err    error
-	}
-	done := make(chan outcome, 1)
-	mygo.RunOnMain(func() {
-		result, err := t.callOnUIThread(method, params)
-		done <- outcome{result, err}
-	})
-	select {
-	case out := <-done:
-		return out.result, out.err
-	case <-time.After(10 * time.Second):
-		return nil, &ipcError{Code: "internal", Message: "tray did not answer in time"}
-	}
-}
-
-func (t *trayIPCAdapter) snapshot() ipcStatus {
-	a := t.app
-	printers := make([]ipcPrinter, 0, len(a.printers)+1)
-	for _, p := range a.printers {
-		printers = append(printers, ipcPrinterFrom(p))
-	}
-	if folder, ok := a.folderPrinter(); ok {
-		printers = append(printers, ipcPrinterFrom(folder))
-	}
-	jobs := a.shared.Jobs.List()
-	if jobs == nil {
-		jobs = []core.JobEntry{}
-	}
-	return ipcStatus{
-		Version: version, Mode: "standalone", Host: a.host,
-		Paused: a.paused, Config: a.cfg, Printers: printers, Jobs: jobs,
-	}
-}
-
-func (t *trayIPCAdapter) callOnUIThread(method string, params json.RawMessage) (any, error) {
-	a := t.app
-	decode := func(out any) error {
-		if len(params) == 0 {
-			return nil
-		}
-		if err := json.Unmarshal(params, out); err != nil {
-			return &ipcError{Code: "bad_request", Message: "unreadable params: " + err.Error()}
-		}
-		return nil
-	}
-	switch method {
-	case "status":
-		return t.snapshot(), nil
-	case "printers":
-		return t.snapshot().Printers, nil
-	case "jobs":
-		return t.snapshot().Jobs, nil
-	case "config.get":
-		return a.cfg, nil
-	case "pause":
-		a.setPaused(true)
-		return map[string]bool{"paused": true}, nil
-	case "resume":
-		a.setPaused(false)
-		return map[string]bool{"paused": false}, nil
-	case "printers.share", "printers.unshare":
-		var p struct {
-			Name string `json:"name"`
-		}
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		for _, printer := range a.printers {
-			if printer.WindowsName == p.Name || printer.ID == p.Name {
-				a.setPrinterShared(printer.WindowsName, method == "printers.share")
-				return t.snapshot().Printers, nil
-			}
-		}
-		return nil, &ipcError{Code: "not_found", Message: "no printer named " + p.Name}
-	case "printers.set":
-		var p struct {
-			Printers []core.PrinterEntry `json:"printers"`
-		}
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		a.printers = applySavedPrinters(a.printers, p.Printers)
-		a.printersChanged()
-		return t.snapshot().Printers, nil
-	case "printers.rescan":
-		scanned := seedPrintersWithSaved(a.backend, a.host, a.cfg.Printers)
-		a.applyScan(scanned, nil)
-		return t.snapshot().Printers, nil
-	case "config.set":
-		var patch configPatch
-		if err := decode(&patch); err != nil {
-			return nil, err
-		}
-		applyPatchToConfig(&a.cfg, patch)
-		a.reversePageOrder = a.cfg.ReversePageOrder
-		a.autoRotateToFit = a.cfg.AutoRotateToFit
-		a.maxRenderDPI = a.cfg.MaxRenderDPI
-		if patch.Printers != nil {
-			a.printers = applySavedPrinters(a.printers, patch.Printers)
-		}
-		a.publishPrinters()
-		a.persistSettings()
-		a.invalidateWindow()
-		return a.cfg, nil
-	case "config.set_key":
-		var p struct {
-			Key   string `json:"key"`
-			Value string `json:"value"`
-		}
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		patch, err := patchForKey(p.Key, p.Value)
-		if err != nil {
-			return nil, err
-		}
-		applyPatchToConfig(&a.cfg, patch)
-		a.reversePageOrder = a.cfg.ReversePageOrder
-		a.autoRotateToFit = a.cfg.AutoRotateToFit
-		a.maxRenderDPI = a.cfg.MaxRenderDPI
-		a.publishPrinters()
-		a.persistSettings()
-		a.invalidateWindow()
-		return a.cfg, nil
-	case "jobs.cancel":
-		var p struct {
-			ID string `json:"id"`
-		}
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		if !a.shared.CancelJob(p.ID) {
-			return nil, &ipcError{Code: "not_found",
-				Message: "job " + p.ID + " is not running (already finished or unknown)"}
-		}
-		return map[string]bool{"cancelled": true}, nil
-	case "jobs.clear_finished":
-		cleared, _ := a.clearFinishedJobs()
-		entries := cleared.Entries()
-		if entries == nil {
-			entries = []core.JobEntry{}
-		}
-		return entries, nil
-	case "jobs.reinstate":
-		var p struct {
-			Jobs []core.JobEntry `json:"jobs"`
-		}
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		a.shared.Jobs.Reinstate(clearedFromEntries(p.Jobs))
-		_ = a.history().Restore(p.Jobs)
-		return map[string]bool{"restored": true}, nil
+// setupAction is the CLI verb that fixes the current service state.
+func (a *bridgeApp) setupAction() string {
+	switch {
+	case !a.service.Installed:
+		return "install"
+	case a.service.Running:
+		return "repair"
 	default:
-		return nil, &ipcError{Code: "bad_request", Message: "unknown method " + method}
+		return "start"
 	}
 }
 
-// applyPatchToConfig merges a configPatch into cfg (the tray-side twin
-// of engine.applyConfigPatch, without engine live effects).
-func applyPatchToConfig(cfg *core.AppConfig, patch configPatch) {
-	if patch.MaxRenderDPI != nil {
-		cfg.MaxRenderDPI = core.ClampRenderDPI(*patch.MaxRenderDPI)
+// refreshServiceState re-reads the SCM state for the setup banner. It
+// is called off the UI thread (the poll loop) and at startup.
+func (a *bridgeApp) queryServiceState() serviceState {
+	query := a.serviceStatus
+	if query == nil {
+		query = newServiceController().Status
 	}
-	if patch.ReversePageOrder != nil {
-		cfg.ReversePageOrder = *patch.ReversePageOrder
-	}
-	if patch.AutoRotateToFit != nil {
-		cfg.AutoRotateToFit = *patch.AutoRotateToFit
-	}
-	if patch.ShowVirtualPrinters != nil {
-		cfg.ShowVirtualPrinters = *patch.ShowVirtualPrinters
-	}
-	if patch.FolderEnabled != nil {
-		cfg.FolderEnabled = *patch.FolderEnabled
-	}
-	if patch.FolderPath != nil {
-		cfg.FolderPath = *patch.FolderPath
-	}
-	if patch.NotifyOnFailure != nil {
-		cfg.NotifyOnFailure = *patch.NotifyOnFailure
-	}
-	if patch.VerboseLogging != nil {
-		cfg.VerboseLogging = *patch.VerboseLogging
-	}
-	if patch.KeepJobHistory != nil {
-		cfg.KeepJobHistory = *patch.KeepJobHistory
-	}
-	if patch.ReadSupplyLevels != nil {
-		cfg.ReadSupplyLevels = *patch.ReadSupplyLevels
-	}
-}
-
-// serveStandaloneIPC serves the IPC channel from the standalone tray so
-// CLI control works in every mode. Failure only logs: the tray still
-// shares printers, clients just cannot reach it.
-func (a *bridgeApp) serveStandaloneIPC(ctx context.Context) {
-	a.ipcAdapter = &trayIPCAdapter{app: a}
-	a.shared.Jobs.Observe(func(job core.JobEntry) {
-		a.ipcAdapter.emit(ipcEvent{Event: "job", Job: &job})
-	})
-	listener, err := listenIPC()
+	state, err := query()
 	if err != nil {
-		componentLogger(componentApp).Warn("ipc channel unavailable; CLI control will not reach the tray", "err", err)
+		return serviceState{State: "unknown"}
+	}
+	return state
+}
+
+func (a *bridgeApp) refreshServiceState() {
+	state := a.queryServiceState()
+	mygo.RunOnMain(func() {
+		if a.service != state {
+			a.service = state
+			a.syncTray()
+			a.invalidateWindow()
+		}
+	})
+}
+
+// startServiceSetup runs the setup action elevated, off the UI thread,
+// and reports the outcome as a toast. The poll loop connects the tray
+// once the service answers.
+func (a *bridgeApp) startServiceSetup() {
+	if a.setupBusy {
 		return
 	}
-	server := &ipc.Server{Handler: a.ipcAdapter, Identify: ipc.IdentifyClient}
-	go server.Serve(ctx, listener)
+	a.setupBusy = true
+	action := a.setupAction()
+	run := a.runSetup
+	if run == nil {
+		run = runElevatedServiceSetup
+	}
+	runner := a.setupRunner
+	if runner == nil {
+		runner = runOffUIThread
+	}
+	var err error
+	runner(func() { err = run(action) }, func() {
+		a.setupBusy = false
+		if err != nil {
+			componentLogger(componentApp).Warn("service setup failed", "action", action, "err", err)
+			if errors.Is(err, winfw.ErrCancelled) {
+				a.notices.PostError(localize(a.currentLocale(), "The administrator prompt was cancelled."))
+			} else {
+				a.notices.PostError(localize(a.currentLocale(), "Couldn't set up the OpenPrintCast service."))
+			}
+		} else {
+			a.requestServiceRefresh()
+		}
+		a.invalidateWindow()
+	})
+}
+
+// runElevatedServiceSetup runs `service <action>` in an elevated copy
+// of this executable, which the user approves in the Windows prompt.
+func runElevatedServiceSetup(action string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), serviceSetupTimeout)
+	defer cancel()
+	code, err := winfw.RunElevatedWithTimeout(ctx, "service "+action, serviceSetupTimeout)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("service %s failed (exit code %d)", action, code)
+	}
+	return nil
 }

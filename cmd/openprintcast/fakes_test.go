@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"sync"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -112,4 +113,157 @@ func (f *fakeHistoryStore) state() (observed []string, clears int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.observed...), f.clears
+}
+
+// fakeEngine stands in for the service behind IPC in tray tests: it
+// records calls, applies config patches and printer entries to its own
+// config (persisted at path, so tests can read what the service saved)
+// and drives a fake job history when one is set.
+type fakeEngine struct {
+	mu          sync.Mutex
+	cfg         core.AppConfig
+	path        string
+	calls       []string
+	patches     []configPatch
+	printerSets [][]core.PrinterEntry
+	history     jobHistory
+	rescan      []core.PrinterInfo
+	err         error
+}
+
+func (f *fakeEngine) Close() {}
+
+func (f *fakeEngine) Call(method string, params, out any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, method)
+	if f.err != nil {
+		return f.err
+	}
+	decode := func(dst any) {
+		if params == nil {
+			return
+		}
+		data, _ := json.Marshal(params)
+		_ = json.Unmarshal(data, dst)
+	}
+	respond := func(value any) error {
+		if out == nil {
+			return nil
+		}
+		data, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(data, out)
+	}
+	switch method {
+	case "status":
+		return respond(ipcStatus{Version: version, Mode: "service", Host: "PC", Config: f.cfg})
+	case "config.set":
+		var patch configPatch
+		decode(&patch)
+		f.patches = append(f.patches, patch)
+		applyPatchForTest(&f.cfg, patch)
+		if f.path != "" {
+			_ = f.cfg.SaveConfig(f.path)
+		}
+		if patch.KeepJobHistory != nil && f.history != nil {
+			f.history.SetEnabled(*patch.KeepJobHistory)
+			if !*patch.KeepJobHistory {
+				if err := f.history.Clear(); err != nil {
+					return &ipcError{Code: "history_clear_failed", Message: err.Error()}
+				}
+			}
+		}
+		return respond(f.cfg)
+	case "printers.set":
+		var p struct {
+			Printers []core.PrinterEntry `json:"printers"`
+		}
+		decode(&p)
+		f.printerSets = append(f.printerSets, p.Printers)
+		f.cfg.Printers = p.Printers
+		if f.path != "" {
+			_ = f.cfg.SaveConfig(f.path)
+		}
+		return respond([]ipcPrinter{})
+	case "printers.rescan":
+		wire := make([]ipcPrinter, 0, len(f.rescan))
+		for _, printer := range f.rescan {
+			wire = append(wire, ipcPrinterFrom(printer))
+		}
+		return respond(wire)
+	case "jobs.clear_finished":
+		historyErr := ""
+		if f.history != nil {
+			if err := f.history.Clear(); err != nil {
+				historyErr = err.Error()
+			}
+		}
+		return respond(map[string]any{"jobs": []core.JobEntry{}, "history_error": historyErr})
+	case "jobs.reinstate":
+		var p struct {
+			Jobs []core.JobEntry `json:"jobs"`
+		}
+		decode(&p)
+		historyErr := ""
+		if f.history != nil {
+			if err := f.history.Restore(p.Jobs); err != nil {
+				historyErr = err.Error()
+			}
+		}
+		return respond(map[string]any{"restored": true, "history_error": historyErr})
+	case "jobs.cancel":
+		return respond(map[string]bool{"cancelled": true})
+	default:
+		return respond(map[string]bool{"ok": true})
+	}
+}
+
+// applyPatchForTest merges a config patch the way the engine does,
+// minus live effects.
+func applyPatchForTest(cfg *core.AppConfig, patch configPatch) {
+	if patch.MaxRenderDPI != nil {
+		cfg.MaxRenderDPI = core.ClampRenderDPI(*patch.MaxRenderDPI)
+	}
+	if patch.ReversePageOrder != nil {
+		cfg.ReversePageOrder = *patch.ReversePageOrder
+	}
+	if patch.AutoRotateToFit != nil {
+		cfg.AutoRotateToFit = *patch.AutoRotateToFit
+	}
+	if patch.ShowVirtualPrinters != nil {
+		cfg.ShowVirtualPrinters = *patch.ShowVirtualPrinters
+	}
+	if patch.FolderEnabled != nil {
+		cfg.FolderEnabled = *patch.FolderEnabled
+	}
+	if patch.FolderPath != nil {
+		cfg.FolderPath = *patch.FolderPath
+	}
+	if patch.NotifyOnFailure != nil {
+		cfg.NotifyOnFailure = *patch.NotifyOnFailure
+	}
+	if patch.VerboseLogging != nil {
+		cfg.VerboseLogging = *patch.VerboseLogging
+	}
+	if patch.KeepJobHistory != nil {
+		cfg.KeepJobHistory = *patch.KeepJobHistory
+	}
+	if patch.ReadSupplyLevels != nil {
+		cfg.ReadSupplyLevels = *patch.ReadSupplyLevels
+	}
+	if patch.Printers != nil {
+		cfg.Printers = patch.Printers
+	}
+}
+
+// fakeEngineOf returns the fake engine behind a test app's client.
+func fakeEngineOf(app *bridgeApp) *fakeEngine {
+	if app.client == nil {
+		return nil
+	}
+	fake, _ := app.client.ipc.(*fakeEngine)
+	return fake
 }

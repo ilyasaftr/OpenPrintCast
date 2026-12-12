@@ -229,37 +229,18 @@ func TestFinishedScanNudgesTheStatusMonitor(t *testing.T) {
 	}
 }
 
-func TestSpoolerScannerNeedsABackend(t *testing.T) {
-	if _, err := (spoolerScanner{}).Scan(); !errors.Is(err, errNoSpooler) {
-		t.Fatalf("err = %v, want errNoSpooler", err)
-	}
-	printers, err := (spoolerScanner{backend: realWorldBackend(), host: "PC"}).Scan()
-	if err != nil || len(printers) == 0 {
-		t.Fatalf("scan = %d printers, %v", len(printers), err)
-	}
-}
-
-func TestSpoolerScannerDeduplicatesUsingSavedQueueSelection(t *testing.T) {
+func TestSeedPrintersWithSavedDeduplicatesUsingSavedQueueSelection(t *testing.T) {
 	const base, copyName = "EPSON L3210 Series", "EPSON L3210 Series (Copy 1)"
 	backend := evidenceBackend{evidence: []winspool.PrinterEvidence{
 		{Name: base, DriverName: "EPSON L3210 Series", PortName: "USB005"},
 		{Name: copyName, DriverName: "EPSON L3210 Series", PortName: "USB005"},
 	}}
-	scanner := spoolerScanner{
-		backend: backend,
-		host:    "PC",
-		saved: []core.PrinterEntry{
-			{WindowsName: base, AirPrintName: base + " (PC)", Enabled: false},
-			{WindowsName: copyName, AirPrintName: "Front Desk", Enabled: true},
-		},
-	}
-
-	printers, err := scanner.Scan()
-	if err != nil {
-		t.Fatal(err)
-	}
+	printers := seedPrintersWithSaved(backend, "PC", []core.PrinterEntry{
+		{WindowsName: base, AirPrintName: base + " (PC)", Enabled: false},
+		{WindowsName: copyName, AirPrintName: "Front Desk", Enabled: true},
+	})
 	if len(printers) != 1 || printers[0].WindowsName != copyName {
-		t.Fatalf("scan did not keep the selected queue: %+v", printers)
+		t.Fatalf("discovery did not keep the selected queue: %+v", printers)
 	}
 }
 

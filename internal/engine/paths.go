@@ -8,10 +8,10 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/jobhistory"
 )
 
-// Paths names every file one run mode owns. Standalone (tray) mode
-// keeps the historical per-user locations; service mode keeps everything
+// Paths names every file one engine owns. The service keeps everything
 // machine-wide under %ProgramData%\OpenPrintCast so it works before any
-// user signs in and one config serves every user.
+// user signs in and one config serves every user; the per-user layout
+// remains for serve --headless debugging and the legacy import.
 type Paths struct {
 	// config is the config.json path.
 	Config string
@@ -21,7 +21,7 @@ type Paths struct {
 	History string
 }
 
-// UserDataPaths is the standalone layout: config in the per-user config
+// UserDataPaths is the per-user layout: config in the per-user config
 // dir (%APPDATA%\OpenPrintCast), logs and job history in the per-user
 // local data dir (%LOCALAPPDATA%\OpenPrintCast).
 func UserDataPaths() Paths {

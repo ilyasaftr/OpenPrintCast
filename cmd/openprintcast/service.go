@@ -14,7 +14,7 @@ const (
 	serviceName        = "OpenPrintCast"
 	serviceDisplayName = "OpenPrintCast (AirPrint bridge)"
 	serviceDescription = "Shares this PC's printers as AirPrint / IPP Everywhere printers, " +
-		"including before anyone signs in. Beta: opt-in from the OpenPrintCast app or CLI."
+		"including before anyone signs in. Managed from the OpenPrintCast app."
 	serviceAccount = `NT SERVICE\OpenPrintCast`
 	// serviceRunArg is the internal subcommand the service binary path
 	// carries; the SCM starts the exe with it and the exe hands control
@@ -81,7 +81,7 @@ type serviceController interface {
 	Run() error
 }
 
-// importUserConfigForService copies the standalone per-user config into
+// importUserConfigForService copies the legacy per-user config into
 // the machine-wide service location when no service config exists yet,
 // so enabling service mode keeps the user's printer choices. It reports
 // whether a copy happened. An existing service config is never touched.

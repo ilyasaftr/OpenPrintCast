@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Не удалось прослушивать порт 631. Закройте программы, использующие его, и проверьте снова.",
   "looking_for_printers_added_to_windows": "Поиск принтеров, добавленных в Windows",
   "scanning_for_printers_5d92341e": "Сканирование принтеров",
-  "not_connected_to_a_network_8e42d189": "Нет подключения к сети."
+  "not_connected_to_a_network_8e42d189": "Нет подключения к сети.",
+  "service_not_running": "Служба OpenPrintCast не запущена, поэтому принтеры не расшарены.",
+  "install_service": "Установить службу",
+  "start_service": "Запустить службу",
+  "repair_service": "Восстановить службу",
+  "couldnt_set_up_service": "Не удалось настроить службу OpenPrintCast.",
+  "admin_prompt_cancelled": "Запрос прав администратора был отменён.",
+  "service_disconnected": "Служба отключена"
 }

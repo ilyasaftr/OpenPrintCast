@@ -231,14 +231,15 @@ func TestTrayClientHelpers(t *testing.T) {
 	if localOnlySave("save config") {
 		t.Error("save config must go to the service in client mode")
 	}
-	// Status line names the mode and the disconnected state.
+	// Status line names the disconnected state; connected it is the
+	// plain sharing summary (the service is the only mode now).
 	app := &bridgeApp{client: &trayClient{mode: "service"}}
 	if text, _ := app.status(); text != "Service disconnected" {
 		t.Errorf("disconnected status = %q", text)
 	}
 	app.client.connected.Store(true)
 	app.printers = []core.PrinterInfo{{WindowsName: "A", Enabled: true}}
-	if text, _ := app.status(); !strings.HasSuffix(text, "(service)") {
-		t.Errorf("client status should name service mode, got %q", text)
+	if text, _ := app.status(); text != "Sharing 1 of 1" {
+		t.Errorf("connected status = %q", text)
 	}
 }

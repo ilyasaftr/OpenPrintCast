@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "No se pudo escuchar en el puerto 631. Cierra los programas que lo usen y vuelve a comprobarlo.",
   "looking_for_printers_added_to_windows": "Buscando impresoras añadidas a Windows",
   "scanning_for_printers_5d92341e": "Buscando impresoras",
-  "not_connected_to_a_network_8e42d189": "No conectado a una red."
+  "not_connected_to_a_network_8e42d189": "No conectado a una red.",
+  "service_not_running": "El servicio de OpenPrintCast no está en ejecución, por lo que las impresoras no se comparten.",
+  "install_service": "Instalar servicio",
+  "start_service": "Iniciar servicio",
+  "repair_service": "Reparar servicio",
+  "couldnt_set_up_service": "No se pudo configurar el servicio de OpenPrintCast.",
+  "admin_prompt_cancelled": "Se canceló el aviso de administrador.",
+  "service_disconnected": "Servicio desconectado"
 }

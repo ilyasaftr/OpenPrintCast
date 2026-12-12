@@ -94,8 +94,8 @@ func TestNotifySwitchTogglesPersistsAndUpdatesAnnouncer(t *testing.T) {
 	}
 }
 
-// supplyReadingBackend records the live Read ink and toner levels switch,
-// like the real backend's flag.
+// supplyReadingBackend records the Read ink and toner levels switch
+// reaching a backend, as the engine applies it at startup.
 type supplyReadingBackend struct {
 	stubBackend
 	calls []bool
@@ -107,8 +107,6 @@ func TestReadSupplyLevelsSwitchIsOnByDefaultAndAppliesLive(t *testing.T) {
 	app := newTestApp(t)
 	app.tab = 2
 	app.settingsSection = sectionPrinting
-	backend := &supplyReadingBackend{}
-	app.backend = backend
 	tt := ui.NewTester(app.view, 860, 620)
 	if !tt.HasText(readSupplyLevelsDetail) {
 		t.Fatalf("the switch's explanation is missing; texts: %q", tt.Texts())
@@ -129,16 +127,18 @@ func TestReadSupplyLevelsSwitchIsOnByDefaultAndAppliesLive(t *testing.T) {
 	snapshot(t, tt, "settings-supply-levels-min")
 	tt.SetSize(860, 620)
 	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
-	if app.cfg.ReadSupplyLevels || len(backend.calls) != 1 || backend.calls[0] {
-		t.Fatalf("switching off: setting=%v, backend calls=%v", app.cfg.ReadSupplyLevels, backend.calls)
+	patches := fakeEngineOf(app).patches
+	if app.cfg.ReadSupplyLevels || len(patches) != 1 || patches[0].ReadSupplyLevels == nil || *patches[0].ReadSupplyLevels {
+		t.Fatalf("switching off: setting=%v, patches=%+v", app.cfg.ReadSupplyLevels, patches)
 	}
 	saved, err := core.LoadConfig(app.store.Location())
 	if err != nil || saved.ReadSupplyLevels {
 		t.Fatalf("an explicit off was not persisted: %+v, %v", saved, err)
 	}
 	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
-	if !app.cfg.ReadSupplyLevels || len(backend.calls) != 2 || !backend.calls[1] {
-		t.Fatalf("switching on: setting=%v, backend calls=%v", app.cfg.ReadSupplyLevels, backend.calls)
+	patches = fakeEngineOf(app).patches
+	if !app.cfg.ReadSupplyLevels || len(patches) != 2 || patches[1].ReadSupplyLevels == nil || !*patches[1].ReadSupplyLevels {
+		t.Fatalf("switching on: setting=%v, patches=%+v", app.cfg.ReadSupplyLevels, patches)
 	}
 }
 

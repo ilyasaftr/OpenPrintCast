@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "पोर्ट 631 पर सुनना शुरू नहीं हो सका। इसका उपयोग करने वाले प्रोग्राम बंद करें और फिर जाँचें।",
   "looking_for_printers_added_to_windows": "Windows में जोड़े गए प्रिंटर खोजे जा रहे हैं",
   "scanning_for_printers_5d92341e": "प्रिंटर स्कैन हो रहे हैं",
-  "not_connected_to_a_network_8e42d189": "नेटवर्क से कनेक्ट नहीं है।"
+  "not_connected_to_a_network_8e42d189": "नेटवर्क से कनेक्ट नहीं है।",
+  "service_not_running": "OpenPrintCast सेवा चल नहीं रही है, इसलिए प्रिंटर साझा नहीं हो रहे हैं।",
+  "install_service": "सेवा इंस्टॉल करें",
+  "start_service": "सेवा शुरू करें",
+  "repair_service": "सेवा ठीक करें",
+  "couldnt_set_up_service": "OpenPrintCast सेवा सेट अप नहीं हो सकी।",
+  "admin_prompt_cancelled": "प्रशासक प्रॉम्प्ट रद्द कर दिया गया।",
+  "service_disconnected": "सेवा डिस्कनेक्ट हो गई"
 }

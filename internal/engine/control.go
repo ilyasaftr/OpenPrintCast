@@ -64,6 +64,8 @@ func (e *Engine) StatusSnapshot() ipc.Status {
 		Version: e.version, Mode: e.mode, Host: e.host,
 		Paused: e.shared.IsPaused(), Config: e.cfg,
 		Printers: printers, Jobs: jobs,
+		Details: e.detailsSnapshot(), Listen: e.listenStatus(),
+		ConfigPath: e.paths.Config, LogDir: e.paths.LogDir,
 	}
 }
 
@@ -105,6 +107,7 @@ func (e *Engine) ApplyPrinterEntries(entries []core.PrinterEntry) {
 			OverlaySaved(&e.printers[i], entry)
 		}
 	}
+	e.invalidateCompat()
 	e.publishPrintersLocked()
 	e.persistPrintersLocked()
 	e.emit(ipc.Event{Event: "printers"})
@@ -140,18 +143,23 @@ func (e *Engine) ApplyConfigPatch(patch ipc.ConfigPatch) error {
 	}
 	if patch.VerboseLogging != nil {
 		cfg.VerboseLogging = *patch.VerboseLogging
+		if e.onVerboseLogging != nil {
+			e.onVerboseLogging(cfg.VerboseLogging)
+		}
 	}
 	if patch.ReadSupplyLevels != nil {
 		cfg.ReadSupplyLevels = *patch.ReadSupplyLevels
 		ApplyReadSupplyLevels(e.backend, *cfg)
 	}
+	var historyErr error
 	if patch.KeepJobHistory != nil && *patch.KeepJobHistory != cfg.KeepJobHistory {
 		cfg.KeepJobHistory = *patch.KeepJobHistory
 		if e.history != nil {
 			e.history.SetEnabled(cfg.KeepJobHistory)
 			if !cfg.KeepJobHistory {
-				if err := e.history.Clear(); err != nil {
-					slog.Default().With("component", "history").Warn("could not erase job history", "err", err)
+				historyErr = e.history.Clear()
+				if historyErr != nil {
+					slog.Default().With("component", "history").Warn("could not erase job history", "err", historyErr)
 				}
 			}
 		}
@@ -173,6 +181,11 @@ func (e *Engine) ApplyConfigPatch(patch ipc.ConfigPatch) error {
 	e.publishPrintersLocked()
 	e.persistPrintersLocked()
 	e.emit(ipc.Event{Event: "config"})
+	if historyErr != nil {
+		// The setting saved; only erasing the stored file failed, and
+		// the client must be able to say so.
+		return &ipc.Error{Code: "history_clear_failed", Message: historyErr.Error()}
+	}
 	return nil
 }
 
@@ -191,6 +204,7 @@ func (e *Engine) SetConfigKey(key, value string) error {
 func (e *Engine) Rescan() []ipc.Printer {
 	e.mu.Lock()
 	e.printers = DiscoverPrinters(e.backend, e.host, e.cfg.Printers)
+	e.invalidateCompat()
 	e.publishPrintersLocked()
 	e.persistPrintersLocked()
 	e.mu.Unlock()
@@ -205,11 +219,13 @@ func (e *Engine) CancelJob(id string) bool {
 
 // clearFinishedJobs drops finished jobs from the log and stored history,
 // returning what was dropped so a client can offer Undo.
-func (e *Engine) ClearFinishedJobs() []core.JobEntry {
+func (e *Engine) ClearFinishedJobs() ([]core.JobEntry, error) {
 	cleared := e.shared.Jobs.TakeFinished()
+	var historyErr error
 	if e.history != nil {
-		if err := e.history.Clear(); err != nil {
-			slog.Default().With("component", "history").Warn("could not erase job history", "err", err)
+		historyErr = e.history.Clear()
+		if historyErr != nil {
+			slog.Default().With("component", "history").Warn("could not erase job history", "err", historyErr)
 		}
 	}
 	entries := cleared.Entries()
@@ -217,18 +233,21 @@ func (e *Engine) ClearFinishedJobs() []core.JobEntry {
 		entries = []core.JobEntry{}
 	}
 	e.emit(ipc.Event{Event: "jobs"})
-	return entries
+	return entries, historyErr
 }
 
 // reinstateJobs puts cleared jobs back (Undo of Clear Finished).
-func (e *Engine) ReinstateJobs(entries []core.JobEntry) {
+func (e *Engine) ReinstateJobs(entries []core.JobEntry) error {
 	e.shared.Jobs.Reinstate(ClearedFromEntries(entries))
+	var historyErr error
 	if e.history != nil {
-		if err := e.history.Restore(entries); err != nil {
-			slog.Default().With("component", "history").Warn("could not restore job history", "err", err)
+		historyErr = e.history.Restore(entries)
+		if historyErr != nil {
+			slog.Default().With("component", "history").Warn("could not restore job history", "err", historyErr)
 		}
 	}
 	e.emit(ipc.Event{Event: "jobs"})
+	return historyErr
 }
 
 // ClearedFromEntries rebuilds a ClearedJobs from plain entries. The
@@ -326,7 +345,8 @@ func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 		}
 		return map[string]bool{"cancelled": true}, nil
 	case "jobs.clear_finished":
-		return e.ClearFinishedJobs(), nil
+		entries, historyErr := e.ClearFinishedJobs()
+		return map[string]any{"jobs": entries, "history_error": errText(historyErr)}, nil
 	case "jobs.reinstate":
 		var p struct {
 			Jobs []core.JobEntry `json:"jobs"`
@@ -334,9 +354,19 @@ func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 		if err := decode(&p); err != nil {
 			return nil, err
 		}
-		e.ReinstateJobs(p.Jobs)
-		return map[string]bool{"restored": true}, nil
+		historyErr := e.ReinstateJobs(p.Jobs)
+		return map[string]any{"restored": true, "history_error": errText(historyErr)}, nil
 	default:
 		return nil, &ipc.Error{Code: "bad_request", Message: "unknown method " + method}
 	}
+}
+
+// errText is err's message, or "" when there is no error; it lets a
+// result carry a partial failure (the jobs changed, the history file
+// did not) without failing the whole call.
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }

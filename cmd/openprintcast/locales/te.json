@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "పోర్ట్ 631లో వినడం ప్రారంభించలేకపోయింది. దాన్ని ఉపయోగించే ఏదైనా ప్రోగ్రామ్ నుండి నిష్క్రమించి, ఆపై మళ్లీ తనిఖీ చేయండి.",
   "looking_for_printers_added_to_windows": "Windowsకు జోడించబడిన ప్రింటర్‌ల కోసం వెతుకుతోంది",
   "scanning_for_printers_5d92341e": "ప్రింటర్ల కోసం స్కాన్ చేస్తోంది",
-  "not_connected_to_a_network_8e42d189": "నెట్‌వర్క్‌కి కనెక్ట్ చేయబడలేదు."
+  "not_connected_to_a_network_8e42d189": "నెట్‌వర్క్‌కి కనెక్ట్ చేయబడలేదు.",
+  "service_not_running": "OpenPrintCast సేవ నడువడం లేదు, కాబట్టి ప్రింటర్లు భాగస్వామ్యం చేయబడటం లేదు.",
+  "install_service": "సేవను ఇన్‌స్టాల్ చేయండి",
+  "start_service": "సేవను ప్రారంభించండి",
+  "repair_service": "సేవను మరమ్మతు చేయండి",
+  "couldnt_set_up_service": "OpenPrintCast సేవను సెటప్ చేయలేకపోయాం.",
+  "admin_prompt_cancelled": "నిర్వాహక ప్రాంప్ట్ రద్దు చేయబడింది.",
+  "service_disconnected": "సేవ డిస్‌కనెక్ట్ అయింది"
 }

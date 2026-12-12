@@ -120,7 +120,7 @@ func TestCLIStatusJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatalf("status JSON: %v\n%s", err, out.String())
 	}
-	if report.Mode != "standalone" || report.Port != 631 || report.Host != "TESTPC" {
+	if report.Mode != "not-running" || report.Port != 631 || report.Host != "TESTPC" {
 		t.Errorf("unexpected report: %+v", report)
 	}
 	// The per-user connection in the fixture is not a service printer.

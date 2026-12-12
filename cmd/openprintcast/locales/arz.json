@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "لا يمكن بدء الاستماع عبر المنفذ 631. قم بإنهاء أي برنامج يستخدمه، ثم تحقق مرة أخرى.",
   "looking_for_printers_added_to_windows": "البحث عن الطابعات المضافة إلى Windows",
   "scanning_for_printers_5d92341e": "البحث عن الطابعات",
-  "not_connected_to_a_network_8e42d189": "غير متصل بالشبكة."
+  "not_connected_to_a_network_8e42d189": "غير متصل بالشبكة.",
+  "service_not_running": "خدمة OpenPrintCast مش شغالة، فالطابعات مش بتتشارك.",
+  "install_service": "ثبّت الخدمة",
+  "start_service": "شغّل الخدمة",
+  "repair_service": "صلّح الخدمة",
+  "couldnt_set_up_service": "مقدرناش نجهّز خدمة OpenPrintCast.",
+  "admin_prompt_cancelled": "تم إلغاء طلب المسؤول.",
+  "service_disconnected": "الخدمة مش متصلة"
 }

@@ -1,40 +1,19 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/egoist/mygo"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
-	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
 )
 
-// errNoSpooler is the scan failure when the app has no spooler to ask.
-var errNoSpooler = errors.New("no spooler backend")
-
-// printerScanner reads the printers Windows lists right now, as freshly
-// seeded records. Saved choices are applied later on the UI thread; the
-// saved selection only helps choose a representative for duplicate queues.
-// It may be slow, so it runs off the UI thread.
+// printerScanner reads the printers the service lists right now, as
+// freshly seeded records. Saved choices are applied later on the UI
+// thread. It may be slow, so it runs off the UI thread.
 type printerScanner interface {
 	Scan() ([]core.PrinterInfo, error)
-}
-
-// spoolerScanner is the production printerScanner over the spooler backend.
-type spoolerScanner struct {
-	backend winspool.Backend
-	host    string
-	saved   []core.PrinterEntry
-}
-
-// Scan enumerates the spooler.
-func (s spoolerScanner) Scan() ([]core.PrinterInfo, error) {
-	if s.backend == nil {
-		return nil, errNoSpooler
-	}
-	return seedPrintersWithSaved(s.backend, s.host, s.saved), nil
 }
 
 // scanRunner runs work off the UI thread and then done on it.
@@ -57,19 +36,17 @@ func (a *bridgeApp) scanState() *scanState {
 	return a.scans
 }
 
-// printerScanner is the scanner in use: the injected one, else the spooler.
+// printerScanner is the scanner in use: the injected one, else the
+// service over IPC.
 func (a *bridgeApp) printerScanner() printerScanner {
 	if a.scanner != nil {
 		return a.scanner
 	}
-	if a.inClientMode() {
-		return ipcScanner{client: a.client}
-	}
-	return spoolerScanner{backend: a.backend, host: a.host, saved: a.cfg.Printers}
+	return ipcScanner{client: a.client}
 }
 
-// ipcScanner asks the engine to re-enumerate its printers (Scan Again
-// in client mode: the service owns discovery).
+// ipcScanner asks the engine to re-enumerate its printers: the service
+// owns discovery, so Scan Again is a request, not a local enumeration.
 type ipcScanner struct{ client *trayClient }
 
 func (s ipcScanner) Scan() ([]core.PrinterInfo, error) {
@@ -107,7 +84,7 @@ func (a *bridgeApp) startScan(now time.Time) bool {
 }
 
 // safeScan runs the scanner and turns a panic into a failure, so a fault
-// in the spooler enumeration cannot take the app down from its goroutine.
+// in the scan cannot take the app down from its goroutine.
 func safeScan(scanner printerScanner) (printers []core.PrinterInfo, err error) {
 	defer func() {
 		if r := recover(); r != nil {

@@ -12,13 +12,13 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
-// fakeStore is an in-memory configStore that records every Save.
+// fakeStore is an in-memory configStore that records every UI-prefs save.
 type fakeStore struct {
 	saved []core.AppConfig
 	err   error
 }
 
-func (f *fakeStore) Save(cfg core.AppConfig) error {
+func (f *fakeStore) SaveUIPrefs(cfg core.AppConfig) error {
 	f.saved = append(f.saved, cfg)
 	return f.err
 }
@@ -33,30 +33,40 @@ func TestPersistSettingsSavesRenderSettings(t *testing.T) {
 
 	app.persistSettings()
 
-	if len(store.saved) != 1 {
-		t.Fatalf("Save called %d times, want 1", len(store.saved))
+	patches := fakeEngineOf(app).patches
+	if len(patches) != 1 {
+		t.Fatalf("config.set called %d times, want 1", len(patches))
 	}
-	got := store.saved[0]
-	if !got.ReversePageOrder || !got.AutoRotateToFit || got.MaxRenderDPI != 300 {
-		t.Fatalf("saved settings = %+v", got)
+	got := patches[0]
+	if got.ReversePageOrder == nil || !*got.ReversePageOrder ||
+		got.AutoRotateToFit == nil || !*got.AutoRotateToFit ||
+		got.MaxRenderDPI == nil || *got.MaxRenderDPI != 300 {
+		t.Fatalf("sent settings = %+v", got)
+	}
+	if len(store.saved) != 1 {
+		t.Fatalf("UI prefs saved %d times, want 1", len(store.saved))
 	}
 }
 
-func TestPersistPrintersSavesEntriesByWindowsName(t *testing.T) {
+func TestPersistPrintersSendsEntriesByWindowsName(t *testing.T) {
 	app := newTestApp(t)
 	store := &fakeStore{}
 	app.store = store
 
 	app.persistPrinters()
 
-	if len(store.saved) != 1 {
-		t.Fatalf("Save called %d times, want 1", len(store.saved))
+	if len(store.saved) != 0 {
+		t.Fatalf("printer entries must not go to the UI-prefs store, saved %d times", len(store.saved))
 	}
-	entries := store.saved[0].Printers
+	sets := fakeEngineOf(app).printerSets
+	if len(sets) != 1 {
+		t.Fatalf("printers.set called %d times, want 1", len(sets))
+	}
+	entries := sets[0]
 	if len(entries) != 2 || entries[0].WindowsName != "EPSON L3210 Series" ||
 		entries[0].AirPrintName != "EPSON L3210 Series (PC)" || entries[0].Location != "Office" || !entries[0].Enabled ||
 		entries[1].WindowsName != "Microsoft Print to PDF" || entries[1].Enabled {
-		t.Fatalf("saved printers = %+v", entries)
+		t.Fatalf("sent printers = %+v", entries)
 	}
 }
 
@@ -70,7 +80,6 @@ func TestSaveFailureIsLoggedNotFatal(t *testing.T) {
 
 	for _, want := range []string{
 		`level=ERROR msg="save failed" component=config action="save config" err="disk full"`,
-		`level=ERROR msg="save failed" component=config action="save printers" err="disk full"`,
 	} {
 		if !strings.Contains(logged.String(), want) {
 			t.Errorf("log missing %q; got %q", want, logged.String())

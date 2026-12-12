@@ -179,6 +179,8 @@ func (a *bridgeApp) aboutGroup(c *ui.Context) {
 	groupHeader(c, "About", nil)
 	listGroupInset(c, settingInset,
 		func() { valueRow(c, "Version", version) },
-		func() { valueRow(c, "Settings file", a.store.Location()) },
-		func() { valueRow(c, "Log file", orDefault(a.logger().CurrentPath(), noLogFileText)) })
+		func() { valueRow(c, "Settings file", orDefault(a.serviceConfigPath, a.store.Location())) },
+		func() {
+			valueRow(c, "Log file", orDefault(a.serviceLogPath(), orDefault(a.logger().CurrentPath(), noLogFileText)))
+		})
 }

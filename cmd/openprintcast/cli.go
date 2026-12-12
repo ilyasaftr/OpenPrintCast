@@ -53,8 +53,7 @@ func defaultCLIEnv() cliEnv {
 		serve: func(ctx context.Context, paths dataPaths, localOnly bool) error {
 			logs := startLoggingAt(paths.LogDir)
 			defer logs.Close()
-			eng := engine.New(engine.Options{Paths: paths, LocalOnly: localOnly, Version: version})
-			applyLoggingConfig(logs, eng.Config())
+			eng := engine.New(engine.Options{Paths: paths, LocalOnly: localOnly, Version: version, OnVerboseLogging: logs.SetVerbose})
 			eng.Run(ctx)
 			return nil
 		},
@@ -185,7 +184,7 @@ func cliServe(args []string, env cliEnv) int {
 			return usageError(env, "serve --headless [--service]")
 		}
 	}
-	paths := env.paths(flags.serviceMode)
+	paths := env.paths(true)
 	fmt.Fprintf(env.out, "OpenPrintCast %s serving headless on port %d (config %s); Ctrl+C to stop\n",
 		version, bridgenet.DefaultPort, paths.Config)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -200,7 +199,7 @@ func cliServe(args []string, env cliEnv) int {
 // statusReport is the `status` output, human and JSON alike.
 type statusReport struct {
 	Version        string       `json:"version"`
-	Mode           string       `json:"mode"` // standalone or service (paths inspected)
+	Mode           string       `json:"mode"` // service, headless, or not-running
 	Host           string       `json:"host"`
 	Port           int          `json:"port"`
 	ConfigPath     string       `json:"config_path"`
@@ -216,7 +215,7 @@ func cliStatus(args []string, env cliEnv) int {
 	if len(flags.rest) > 0 {
 		return usageError(env, "status [--json] [--service]")
 	}
-	paths := env.paths(flags.serviceMode)
+	paths := env.paths(true)
 	// A running engine (service or headless) is the source of truth;
 	// file inspection is the fallback when nothing answers.
 	if env.ipc != nil {
@@ -243,10 +242,7 @@ func cliStatus(args []string, env cliEnv) int {
 		fmt.Fprintf(env.errOut, "service status: %v\n", err)
 		return exitFailed
 	}
-	mode := "standalone"
-	if flags.serviceMode {
-		mode = "service"
-	}
+	mode := "not-running"
 	report := statusReport{
 		Version: version, Mode: mode, Host: env.host(), Port: bridgenet.DefaultPort,
 		ConfigPath: paths.Config, LogDir: paths.LogDir,
@@ -318,12 +314,9 @@ func cliPrinters(args []string, env cliEnv) int {
 	if len(flags.rest) > 0 {
 		return usageError(env, "printers [--json] [--service] | printers share|unshare <name>")
 	}
-	paths := env.paths(flags.serviceMode)
+	paths := env.paths(true)
 	cfg := loadConfig(paths.Config)
-	backend := env.backend()
-	if flags.serviceMode {
-		backend = localOnlyBackend{Backend: backend}
-	}
+	backend := localOnlyBackend{Backend: env.backend()}
 	printers := discoverPrinters(backend, env.host(), cfg.Printers)
 	reports := make([]printerReport, 0, len(printers))
 	for _, p := range printers {
@@ -368,7 +361,7 @@ func cliJobs(args []string, env cliEnv) int {
 		}
 		return usageError(env, "jobs [--json] [--service] | jobs cancel <job id>")
 	}
-	paths := env.paths(flags.serviceMode)
+	paths := env.paths(true)
 	store := jobhistory.Open(paths.History, core.MaxLogEntries)
 	entries, skipped, err := store.Load()
 	if err != nil {
@@ -411,7 +404,7 @@ func cliDoctor(args []string, env cliEnv) int {
 	if len(flags.rest) > 0 {
 		return usageError(env, "doctor [--json] [--service]")
 	}
-	paths := env.paths(flags.serviceMode)
+	paths := env.paths(true)
 	var checks []doctorCheck
 	add := func(name string, ok bool, detail string) {
 		checks = append(checks, doctorCheck{Name: name, OK: ok, Detail: detail})
@@ -494,7 +487,7 @@ func cliLogs(args []string, env cliEnv) int {
 		}
 		return usageError(env, "logs [--tail N] [--service]")
 	}
-	paths := env.paths(flags.serviceMode)
+	paths := env.paths(true)
 	path, err := newestLogFile(paths.LogDir)
 	if err != nil {
 		fmt.Fprintf(env.errOut, "logs: %v\n", err)
@@ -545,11 +538,13 @@ func newestLogFile(dir string) (string, error) {
 
 func cliService(args []string, env cliEnv) int {
 	if len(args) == 0 {
-		return usageError(env, "service install|uninstall|start|stop|status")
+		return usageError(env, "service install|uninstall|start|stop|repair|status")
 	}
 	switch args[0] {
 	case "install":
 		return cliServiceInstall(env)
+	case "repair":
+		return cliServiceRepair(env)
 	case "uninstall":
 		return cliServiceAction(env, "uninstalled", env.service.Uninstall)
 	case "start":
@@ -578,7 +573,7 @@ func cliService(args []string, env cliEnv) int {
 		}
 		return exitOK
 	default:
-		return usageError(env, "service install|uninstall|start|stop|status")
+		return usageError(env, "service install|uninstall|start|stop|repair|status")
 	}
 }
 
@@ -608,9 +603,23 @@ func cliServiceInstall(env cliEnv) int {
 		fmt.Fprintf(env.errOut, "service installed but could not start: %v\n", err)
 		return exitFailed
 	}
-	fmt.Fprintln(env.out, "Service started. Printing now works before anyone signs in (beta).")
+	fmt.Fprintln(env.out, "Service started. Printing now works before anyone signs in.")
 	fmt.Fprintln(env.out, "Note: per-user printer connections are not shared in service mode; use local USB or TCP/IP queues.")
 	return exitOK
+}
+
+// cliServiceRepair reinstalls the service from scratch — stop, delete,
+// create, start — keeping the machine-wide config and logs. It is the
+// tray setup banner's fix for a service that claims to run but does
+// not answer, and it also works when no service is installed yet.
+func cliServiceRepair(env cliEnv) int {
+	if state, err := env.service.Status(); err == nil && state.Installed {
+		if err := env.service.Uninstall(); err != nil {
+			fmt.Fprintf(env.errOut, "remove existing service: %v\n", err)
+			return exitFailed
+		}
+	}
+	return cliServiceInstall(env)
 }
 
 func cliServiceAction(env cliEnv, done string, action func() error) int {
@@ -631,14 +640,15 @@ Usage:
   OpenPrintCast.exe <command>        Run a command below and exit
 
 Commands:
-  status [--json] [--service]        Version, mode, printers, service state
-  printers [--json] [--service]      Discovered printers and sharing state
-  jobs [--json] [--service]          Finished job history
-  doctor [--json] [--service]        Check config, printers, port, spooler, service
-  logs [--tail N] [--service]        Print the newest log file (default 50 lines)
-  serve --headless [--service]       Run the bridge in the foreground (debug/CI)
-  service install                    Install + start the Windows service (admin, beta)
+  status [--json]                    Version, mode, printers, service state
+  printers [--json]                  Discovered printers and sharing state
+  jobs [--json]                      Finished job history
+  doctor [--json]                    Check config, printers, port, spooler, service
+  logs [--tail N]                    Print the newest service log (default 50 lines)
+  serve --headless [--service]       Run the engine in the foreground (debug/CI)
+  service install                    Install + start the Windows service (admin)
   service uninstall|start|stop       Manage the Windows service (admin)
+  service repair                     Reinstall + start the service (admin)
   service status [--json]            Windows service state
   pause | resume                     Pause/resume sharing (running engine, admin)
   share <printer name>               Share a printer (running engine, admin)
@@ -650,8 +660,11 @@ Commands:
                                      config set reverse_page_order true
   help                               This text
 
---service inspects the machine-wide service-mode data
-(%ProgramData%\OpenPrintCast) instead of your per-user data.
+The Windows service owns sharing and its data lives in
+%ProgramData%\OpenPrintCast; status, printers, jobs, doctor and logs
+inspect that. --service is accepted for compatibility and changes
+nothing, except on serve --headless, where it uses the service data
+and local printers only.
 --json prints machine-readable output; exit codes are 0 ok, 1 failed,
 2 bad usage.
 

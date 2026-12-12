@@ -265,8 +265,7 @@ func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 	componentLogger(componentApp).Info("openprintcast service starting",
 		"version", version, "config", paths.Config, "log_path", logs.CurrentPath())
 
-	eng := engine.New(engine.Options{Paths: paths, LocalOnly: true, Mode: "service", Version: version})
-	applyLoggingConfig(logs, eng.Config())
+	eng := engine.New(engine.Options{Paths: paths, LocalOnly: true, Mode: "service", Version: version, OnVerboseLogging: logs.SetVerbose})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

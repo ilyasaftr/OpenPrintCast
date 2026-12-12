@@ -25,6 +25,9 @@ type trayPrinter struct {
 type trayModel struct {
 	paused   bool
 	printers []trayPrinter
+	// setupLabel, when set, is the service setup action shown while
+	// disconnected (Install/Start/Repair Service).
+	setupLabel string
 }
 
 // trayActions is what the tray menu can ask the app to do.
@@ -34,6 +37,7 @@ type trayActions interface {
 	setPrinterShared(windowsName string, shared bool)
 	checkForUpdates()
 	openLog()
+	startServiceSetup()
 }
 
 // trayItems builds the menu items for m; clicks go to act. It is pure so
@@ -43,17 +47,26 @@ func trayItems(m trayModel, act trayActions) []*mygo.MenuItem {
 }
 
 func trayItemsLocalized(locale string, m trayModel, act trayActions) []*mygo.MenuItem {
-	return []*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		{Label: localizeFormat(locale, "Open %s", appTitle), Click: func(*mygo.MenuItem, *mygo.Window) { act.show() }},
-		pauseItemLocalized(locale, m.paused, act),
-		mygo.Separator(),
-		{Label: localize(locale, trayPrintersLabel), Submenu: printerItemsLocalized(locale, m.printers, act)},
-		mygo.Separator(),
-		{Label: localize(locale, trayUpdatesLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.checkForUpdates() }},
-		{Label: localize(locale, trayOpenLogLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.openLog() }},
-		mygo.Separator(),
-		{Role: mygo.RoleQuit},
 	}
+	if m.setupLabel != "" {
+		items = append(items, &mygo.MenuItem{
+			Label: localize(locale, m.setupLabel),
+			Click: func(*mygo.MenuItem, *mygo.Window) { act.startServiceSetup() },
+		})
+	} else {
+		items = append(items, pauseItemLocalized(locale, m.paused, act))
+	}
+	return append(items,
+		mygo.Separator(),
+		&mygo.MenuItem{Label: localize(locale, trayPrintersLabel), Submenu: printerItemsLocalized(locale, m.printers, act)},
+		mygo.Separator(),
+		&mygo.MenuItem{Label: localize(locale, trayUpdatesLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.checkForUpdates() }},
+		&mygo.MenuItem{Label: localize(locale, trayOpenLogLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.openLog() }},
+		mygo.Separator(),
+		&mygo.MenuItem{Role: mygo.RoleQuit},
+	)
 }
 
 func pauseItemLocalized(locale string, paused bool, act trayActions) *mygo.MenuItem {
@@ -93,6 +106,9 @@ func printerItem(p trayPrinter, act trayActions) *mygo.MenuItem {
 // Printers page lists, with their sharing state.
 func (a *bridgeApp) trayModel() trayModel {
 	m := trayModel{paused: a.paused}
+	if !a.clientConnected() {
+		m.setupLabel = a.setupLabel()
+	}
 	for _, p := range a.printers {
 		if a.visiblePrinter(p) {
 			m.printers = append(m.printers, trayPrinter{name: p.WindowsName, shared: p.Enabled})

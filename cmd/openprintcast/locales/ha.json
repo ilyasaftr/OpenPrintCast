@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Ba zai iya fara sauraron tashar jiragen ruwa 631 ba. Bar duk wani shirin da ke amfani da shi, sannan a sake duba.",
   "looking_for_printers_added_to_windows": "Neman firintocin da aka saka a Windows",
   "scanning_for_printers_5d92341e": "Ana dubawa don firinta",
-  "not_connected_to_a_network_8e42d189": "Ba a haɗa shi da hanyar sadarwa ba."
+  "not_connected_to_a_network_8e42d189": "Ba a haɗa shi da hanyar sadarwa ba.",
+  "service_not_running": "Sabis na OpenPrintCast ba ya aiki, don haka ba a raba firintoci.",
+  "install_service": "Sanya Sabis",
+  "start_service": "Fara Sabis",
+  "repair_service": "Gyara Sabis",
+  "couldnt_set_up_service": "Ba a iya saita sabis na OpenPrintCast ba.",
+  "admin_prompt_cancelled": "An soke buƙatar mai gudanarwa.",
+  "service_disconnected": "Sabis ya katse"
 }

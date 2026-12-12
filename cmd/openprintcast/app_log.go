@@ -44,10 +44,28 @@ func (a *bridgeApp) logger() logControl {
 	return a.logs
 }
 
-// openLog opens the log file in use right now, which changes as the log
-// rolls over; a failure is logged.
+// serviceLogPath is the newest log file in the service's log directory,
+// or "" when the service has not reported one. The service log is the
+// one that explains sharing; the tray's own log only covers the window.
+func (a *bridgeApp) serviceLogPath() string {
+	if a.serviceLogDir == "" {
+		return ""
+	}
+	path, err := newestLogFile(a.serviceLogDir)
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
+// openLog opens the service log file in use right now, which changes as
+// the log rolls over; before the service first answers it falls back to
+// the tray's own log. A failure is logged.
 func (a *bridgeApp) openLog() {
-	path := a.logger().CurrentPath()
+	path := a.serviceLogPath()
+	if path == "" {
+		path = a.logger().CurrentPath()
+	}
 	if path == "" {
 		componentLogger(componentApp).Warn("open log file: no log file in use")
 		return

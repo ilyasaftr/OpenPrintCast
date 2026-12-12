@@ -255,5 +255,12 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Không thể bắt đầu nghe trên cổng 631. Thoát khỏi mọi chương trình sử dụng cổng này rồi kiểm tra lại.",
   "looking_for_printers_added_to_windows": "Đang tìm kiếm máy in được thêm vào Windows",
   "scanning_for_printers_5d92341e": "Quét máy in",
-  "not_connected_to_a_network_8e42d189": "Không được kết nối với mạng."
+  "not_connected_to_a_network_8e42d189": "Không được kết nối với mạng.",
+  "service_not_running": "Dịch vụ OpenPrintCast không chạy nên máy in không được chia sẻ.",
+  "install_service": "Cài đặt dịch vụ",
+  "start_service": "Khởi động dịch vụ",
+  "repair_service": "Sửa chữa dịch vụ",
+  "couldnt_set_up_service": "Không thể thiết lập dịch vụ OpenPrintCast.",
+  "admin_prompt_cancelled": "Lời nhắc quản trị viên đã bị hủy.",
+  "service_disconnected": "Dịch vụ đã ngắt kết nối"
 }

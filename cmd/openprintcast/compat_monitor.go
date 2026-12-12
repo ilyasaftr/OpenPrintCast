@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
-	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
 )
 
 // compatibilityInterval is how often shared printers are checked again:
@@ -20,15 +19,6 @@ const compatibilityInterval = 5 * time.Minute
 // false when the answer could not be determined.
 type compatibilitySource interface {
 	IPP20Gaps(printer core.PrinterInfo) (gaps []string, known bool)
-}
-
-// sharedCompatibility is the production compatibilitySource: the same
-// check the IPP server makes before it serves a printer as IPP/2.0.
-type sharedCompatibility struct{ shared *bridgenet.SharedState }
-
-// IPP20Gaps asks the shared state's capability providers.
-func (s sharedCompatibility) IPP20Gaps(printer core.PrinterInfo) ([]string, bool) {
-	return bridgenet.IPP20Gaps(s.shared, printer)
 }
 
 // compatibilityResult is the outcome of one check and when it was made.
@@ -67,12 +57,16 @@ func (s *printerSnapshot) Get() []core.PrinterInfo {
 	return slices.Clone(s.printers)
 }
 
-// compatibilityMonitor checks shared printers off the UI thread and caches
-// the results by printer ID, so the view only ever reads the cache.
+// compatibilityMonitor caches IPP/2.0 verdicts by printer ID, so the
+// view only ever reads the cache. In production the service feeds it
+// through applyDetails; Run checks a local source in tests.
 type compatibilityMonitor struct {
 	src      compatibilitySource
 	now      func() time.Time
 	onChange func()
+	// onNudge, when set, replaces the wake channel: the tray asks the
+	// service for a fresh snapshot instead of checking drivers itself.
+	onNudge func()
 	// wake asks Run to check now instead of at the next tick; it holds at
 	// most one pending request.
 	wake chan struct{}
@@ -113,9 +107,40 @@ func (m *compatibilityMonitor) Nudge() {
 	if m == nil {
 		return
 	}
+	if m.onNudge != nil {
+		m.onNudge()
+		return
+	}
 	select {
 	case m.wake <- struct{}{}:
 	default:
+	}
+}
+
+// applyDetails replaces the cache from the service's snapshot details,
+// logging verdict changes and calling onChange as refresh does. It is
+// how the tray learns the verdicts now that the service checks drivers.
+func (m *compatibilityMonitor) applyDetails(printers []core.PrinterInfo, details []ipcPrinterDetails) {
+	byName := make(map[string]ipcPrinterDetails, len(details))
+	for _, d := range details {
+		byName[d.WindowsName] = d
+	}
+	fresh := make(map[string]compatibilityResult)
+	for _, p := range printers {
+		if p.Enabled && !p.IsFolderDestination() {
+			if d, ok := byName[p.WindowsName]; ok {
+				fresh[p.ID] = compatibilityResult{gaps: slices.Clone(d.CompatGaps), known: d.CompatKnown, at: m.now()}
+			}
+		}
+	}
+	m.mu.Lock()
+	changes := m.store(printers, fresh)
+	m.mu.Unlock()
+	for _, c := range changes {
+		logVerdict(c.id, c.before, c.after)
+	}
+	if len(changes) > 0 && m.onChange != nil {
+		m.onChange()
 	}
 }
 

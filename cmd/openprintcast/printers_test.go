@@ -251,7 +251,7 @@ func TestOrderPrintersDefaultFirstThenPhysical(t *testing.T) {
 
 func TestVirtualOverrideSurvivesRescan(t *testing.T) {
 	app := newTestApp(t)
-	app.backend = realWorldBackend()
+	fakeEngineOf(app).rescan = seedPrinters(realWorldBackend(), "PC")
 	yes := true
 	app.cfg.Printers = []core.PrinterEntry{{WindowsName: "Brother HL-L2350DW series", Enabled: true, VirtualOverride: &yes}}
 	app.rescanPrinters()
@@ -277,7 +277,7 @@ func TestVirtualOverrideSurvivesRescan(t *testing.T) {
 func TestVisibilityAndTrayFollowEffectiveVirtual(t *testing.T) {
 	yes, no := true, false
 	app := newTestApp(t)
-	app.backend = realWorldBackend()
+	fakeEngineOf(app).rescan = seedPrinters(realWorldBackend(), "PC")
 	app.cfg.Printers = []core.PrinterEntry{
 		{WindowsName: "Brother HL-L2350DW series", Enabled: false, VirtualOverride: &yes},
 		{WindowsName: "Microsoft Print to PDF", Enabled: false, VirtualOverride: &no},
