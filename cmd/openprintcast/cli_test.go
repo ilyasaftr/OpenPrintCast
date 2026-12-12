@@ -29,20 +29,36 @@ type fakeServiceController struct {
 	state     serviceState
 	installed *serviceSpec
 	actions   []string
+	stopErr   error
 }
 
 func (f *fakeServiceController) Install(spec serviceSpec) error {
 	f.installed = &spec
 	f.actions = append(f.actions, "install")
+	f.state.Installed = true
 	return nil
 }
 func (f *fakeServiceController) Uninstall() error {
 	f.actions = append(f.actions, "uninstall")
+	f.state = serviceState{State: "not-installed"}
 	return nil
 }
-func (f *fakeServiceController) Start() error { f.actions = append(f.actions, "start"); return nil }
-func (f *fakeServiceController) Stop() error  { f.actions = append(f.actions, "stop"); return nil }
-func (f *fakeServiceController) Run() error   { f.actions = append(f.actions, "run"); return nil }
+func (f *fakeServiceController) Start() error {
+	f.actions = append(f.actions, "start")
+	f.state.Running = true
+	f.state.State = "running"
+	return nil
+}
+func (f *fakeServiceController) Stop() error {
+	f.actions = append(f.actions, "stop")
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.state.Running = false
+	f.state.State = "stopped"
+	return nil
+}
+func (f *fakeServiceController) Run() error { f.actions = append(f.actions, "run"); return nil }
 func (f *fakeServiceController) Status() (serviceState, error) {
 	return f.state, nil
 }

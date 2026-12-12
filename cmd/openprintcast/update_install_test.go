@@ -28,13 +28,24 @@ func (f *fakeSignedUpdater) Check(ctx context.Context) (signedUpdate, error) {
 }
 
 type fakeSignedUpdate struct {
-	err      error
-	installs int
+	err       error
+	installs  int
+	onInstall func()
 }
 
 func (f *fakeSignedUpdate) Install(context.Context, func(int64, int64)) error {
 	f.installs++
+	if f.onInstall != nil {
+		f.onInstall()
+	}
 	return f.err
+}
+
+func withFakeUpdateService(t *testing.T, fake *fakeServiceController) {
+	t.Helper()
+	old := updateServiceController
+	updateServiceController = func() serviceController { return fake }
+	t.Cleanup(func() { updateServiceController = old })
 }
 
 func TestInstallSignedMyGoUpdate(t *testing.T) {
@@ -148,6 +159,68 @@ func TestIsOpenPrintCastExecutable(t *testing.T) {
 	for _, test := range tests {
 		if got := isOpenPrintCastExecutable(test.path); got != test.want {
 			t.Errorf("isOpenPrintCastExecutable(%q) = %v, want %v", test.path, got, test.want)
+		}
+	}
+}
+
+func TestUpdateStopsAndRestartsRunningService(t *testing.T) {
+	fake := &fakeServiceController{state: serviceState{Installed: true, Running: true, State: "running"}}
+	withFakeUpdateService(t, fake)
+	update := &fakeSignedUpdate{onInstall: func() { fake.actions = append(fake.actions, "replace-files") }}
+	updater := &fakeSignedUpdater{update: update}
+	if err := installSignedMyGoUpdate(context.Background(), false, updater); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"stop", "replace-files", "uninstall", "install", "start"}
+	if len(fake.actions) != len(want) {
+		t.Fatalf("calls = %v, want %v", fake.actions, want)
+	}
+	for i := range want {
+		if fake.actions[i] != want[i] {
+			t.Fatalf("calls = %v, want %v", fake.actions, want)
+		}
+	}
+}
+
+func TestUpdateAbortsWhenServiceWillNotStop(t *testing.T) {
+	fake := &fakeServiceController{
+		state:   serviceState{Installed: true, Running: true, State: "running"},
+		stopErr: errors.New("access denied"),
+	}
+	withFakeUpdateService(t, fake)
+	update := &fakeSignedUpdate{}
+	updater := &fakeSignedUpdater{update: update}
+	if err := installSignedMyGoUpdate(context.Background(), false, updater); err == nil {
+		t.Fatal("update proceeded although the service would not stop")
+	}
+	if update.installs != 0 {
+		t.Fatal("files were replaced although the service was still running")
+	}
+}
+
+func TestUpdateRestartsServiceAfterFailedInstall(t *testing.T) {
+	fake := &fakeServiceController{state: serviceState{Installed: true, Running: true, State: "running"}}
+	withFakeUpdateService(t, fake)
+	update := &fakeSignedUpdate{err: errors.New("download corrupt")}
+	updater := &fakeSignedUpdater{update: update}
+	if err := installSignedMyGoUpdate(context.Background(), false, updater); err == nil {
+		t.Fatal("failed install reported success")
+	}
+	if !fake.state.Running {
+		t.Fatalf("service left stopped after failed update: calls %v", fake.actions)
+	}
+}
+
+func TestUpdateLeavesStoppedServiceStopped(t *testing.T) {
+	fake := &fakeServiceController{state: serviceState{Installed: true, State: "stopped"}}
+	withFakeUpdateService(t, fake)
+	updater := &fakeSignedUpdater{update: &fakeSignedUpdate{}}
+	if err := installSignedMyGoUpdate(context.Background(), false, updater); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range fake.actions {
+		if call == "start" || call == "stop" {
+			t.Fatalf("stopped service was %sed: calls %v", call, fake.actions)
 		}
 	}
 }

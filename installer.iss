@@ -59,6 +59,13 @@ Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""OpenPri
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
+; The service owns sharing and runs the same executable: stop and delete
+; it first (config and logs in %ProgramData%\OpenPrintCast are kept),
+; then end the tray. The sc.exe entries are a fallback if the app
+; executable is already gone or damaged.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "service uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveService"
+Filename: "{sys}\sc.exe"; Parameters: "stop OpenPrintCast"; Flags: runhidden waituntilterminated; RunOnceId: "StopServiceFallback"
+Filename: "{sys}\sc.exe"; Parameters: "delete OpenPrintCast"; Flags: runhidden waituntilterminated; RunOnceId: "DeleteServiceFallback"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#MyAppExeName} /T"; Flags: runhidden waituntilterminated; RunOnceId: "StopApp"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OpenPrintCast - IPP (TCP 631)"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFirewallIPP"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OpenPrintCast - mDNS (UDP 5353)"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFirewallMDNS"
@@ -69,7 +76,46 @@ Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Open
 Type: filesandordirs; Name: "{app}\.*.old-*"
 
 [Code]
-// Stops the running app (best effort; a no-op when it is not running).
+// The Windows service always owns sharing; the tray only manages it.
+// Setup therefore stops the service before replacing files (the service
+// runs the same executable, and its recovery actions would restart a
+// killed process), then reinstalls and starts it afterwards, which also
+// imports the installing user's legacy per-user config once. Uninstall
+// removes the service first (see [UninstallRun]).
+
+function ServiceExists(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec('sc.exe', 'query OpenPrintCast', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+    and (ResultCode = 0);
+end;
+
+// Stops the service and waits until it reports STOPPED (best effort).
+procedure StopService();
+var
+  ResultCode: Integer;
+  I: Integer;
+  Output: String;
+begin
+  if not ServiceExists() then
+    Exit;
+  Exec('sc.exe', 'stop OpenPrintCast', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  for I := 1 to 60 do
+  begin
+    if ExecAndCaptureOutput('sc.exe', 'query OpenPrintCast', '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) then
+    begin
+      if Pos('STOPPED', Output) > 0 then
+        Exit;
+    end;
+    Sleep(500);
+  end;
+  Log('OpenPrintCast service did not report STOPPED within 30 seconds; continuing setup.');
+end;
+
+// Stops the running tray (best effort; a no-op when it is not running).
+// Runs after StopService so the service process is already gone and its
+// recovery actions cannot restart it mid-setup.
 procedure StopRunningApp();
 var
   ResultCode: Integer;
@@ -77,12 +123,37 @@ begin
   Exec('taskkill.exe', '/F /IM OpenPrintCast.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+// Installs (or reinstalls) and starts the service with the new binary,
+// hidden, and surfaces a failure instead of leaving a tray with nothing
+// to manage. Silent installs run this too; only the message box is
+// suppressed, the failure still aborts setup.
+procedure InstallService();
+var
+  ResultCode: Integer;
+begin
+  if not Exec(ExpandConstant('{app}\{#MyAppExeName}'), 'service repair', '', SW_HIDE,
+      ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+  begin
+    Log('Installing the OpenPrintCast service failed with exit code ' + IntToStr(ResultCode) + '.');
+    if not WizardSilent() then
+      MsgBox('OpenPrintCast could not install its Windows service, so printers will not be shared. ' +
+        'Run setup again as administrator, or use Repair Service in the app.', mbError, MB_OK);
+    RaiseException('OpenPrintCast service installation failed.');
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  // Same AppId: Inno Setup upgrades in place, so only the running app needs
-  // to be out of the way before files are replaced.
+  // Same AppId: Inno Setup upgrades in place. Stop the service and the
+  // tray before files are replaced, then reinstall and start the
+  // service on the new binary after.
   if CurStep = ssInstall then
+  begin
+    StopService();
     StopRunningApp();
+  end
+  else if CurStep = ssPostInstall then
+    InstallService();
 end;
 
 // Deletes the "Start with Windows" Run entry of the app (and Task Manager's

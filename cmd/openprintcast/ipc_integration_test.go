@@ -42,7 +42,17 @@ func serveTestIPC(t *testing.T, eng *engine.Engine, identify func(net.Conn) ipcC
 	if runtime.GOOS == "windows" {
 		t.Skip("unix socket test; pipe path is exercised on Windows")
 	}
-	listener, err := listenIPC()
+	// The previous test's listener closes asynchronously on cancel, so
+	// retry briefly instead of failing on its socket.
+	var listener net.Listener
+	var err error
+	for deadline := time.Now().Add(2 * time.Second); ; {
+		listener, err = listenIPC()
+		if err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err != nil {
 		t.Fatalf("listenIPC: %v", err)
 	}

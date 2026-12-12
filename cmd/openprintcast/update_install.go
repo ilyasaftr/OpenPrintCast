@@ -63,6 +63,9 @@ var (
 	}
 	runElevatedMyGoUpdate = runElevatedMyGoUpdateProcess
 	runMyGoUpdateCommand  = runMyGoUpdateCommandWithLogging
+	// updateServiceController is the service controller the updater stops before
+	// replacing files and restarts after; tests replace it.
+	updateServiceController = func() serviceController { return newServiceController() }
 )
 
 func currentExecutableIsOpenPrintCast() bool {
@@ -89,9 +92,12 @@ func installMyGoUpdate(ctx context.Context, includePrereleases bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if myGoUpdaterCanWrite() {
+	if myGoUpdaterCanWrite() && !serviceInstalled() {
 		return runSignedUpdate(ctx, includePrereleases)
 	}
+	// A service is installed: stopping and restarting it around the
+	// file replacement needs administrator rights even when the install
+	// directory itself is writable, so the update goes elevated.
 	if !myGoUpdaterCanElevate() {
 		return errUpdateInstallNeedsWritablePath
 	}
@@ -149,7 +155,68 @@ func installSignedMyGoUpdate(ctx context.Context, includePrereleases bool, updat
 	if update == nil {
 		return errUpdateNoLongerAvailable
 	}
-	return update.Install(ctx, nil)
+	// The service runs this same executable, so it must be stopped
+	// before MyGo replaces the files and restarted on the new binary
+	// after. A stop failure aborts before anything is replaced.
+	wasRunning, err := stopServiceForUpdate()
+	if err != nil {
+		return err
+	}
+	installErr := update.Install(ctx, nil)
+	if restartErr := restartServiceAfterUpdate(wasRunning); restartErr != nil {
+		if installErr != nil {
+			return fmt.Errorf("update failed (%v) and the service could not be restarted: %w", installErr, restartErr)
+		}
+		return fmt.Errorf("update installed, but the service could not be restarted (use Repair Service in the app): %w", restartErr)
+	}
+	return installErr
+}
+
+// serviceInstalled reports whether the Windows service exists. Off
+// Windows, or when the SCM cannot be asked, it reports false and the
+// update takes the plain writable path.
+func serviceInstalled() bool {
+	state, err := updateServiceController().Status()
+	return err == nil && state.Installed
+}
+
+// stopServiceForUpdate stops the service when it is running and reports
+// whether it was. No service, or a stopped one, is not an error.
+func stopServiceForUpdate() (bool, error) {
+	controller := updateServiceController()
+	state, err := controller.Status()
+	if err != nil || !state.Installed || !state.Running {
+		return false, nil
+	}
+	if err := controller.Stop(); err != nil {
+		return false, fmt.Errorf("stop the OpenPrintCast service before updating: %w", err)
+	}
+	return true, nil
+}
+
+// restartServiceAfterUpdate reinstalls the service on the (possibly
+// new) binary, keeping its config and logs, and starts it again when
+// it was running before the update. It is a no-op without a service.
+func restartServiceAfterUpdate(wasRunning bool) error {
+	controller := updateServiceController()
+	state, err := controller.Status()
+	if err != nil || !state.Installed {
+		return nil
+	}
+	if err := controller.Uninstall(); err != nil {
+		return err
+	}
+	exe, err := serviceExePath()
+	if err != nil {
+		return err
+	}
+	if err := controller.Install(buildServiceSpec(exe)); err != nil {
+		return err
+	}
+	if wasRunning {
+		return controller.Start()
+	}
+	return nil
 }
 
 func runElevatedMyGoUpdateProcess(ctx context.Context, includePrereleases bool) (uint32, error) {

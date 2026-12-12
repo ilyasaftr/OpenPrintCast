@@ -81,12 +81,20 @@ type serviceController interface {
 	Run() error
 }
 
-// importUserConfigForService copies the legacy per-user config into
-// the machine-wide service location when no service config exists yet,
-// so enabling service mode keeps the user's printer choices. It reports
-// whether a copy happened. An existing service config is never touched.
+// importUserConfigForService copies the legacy per-user config (and
+// job history) into the machine-wide service location when no service
+// copy exists yet, so installing the service keeps the user's printer
+// choices and finished-job history. It reports whether the config was
+// copied. Existing service files are never touched.
 func importUserConfigForService() (bool, error) {
-	return importConfigIfAbsent(userDataPaths().Config, serviceDataPaths().Config)
+	imported, err := importConfigIfAbsent(userDataPaths().Config, serviceDataPaths().Config)
+	if err != nil {
+		return imported, err
+	}
+	if _, err := importConfigIfAbsent(userDataPaths().History, serviceDataPaths().History); err != nil {
+		return imported, err
+	}
+	return imported, nil
 }
 
 // importConfigIfAbsent copies src to dst when dst does not exist and src
