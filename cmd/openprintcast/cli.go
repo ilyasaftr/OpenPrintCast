@@ -53,7 +53,8 @@ func defaultCLIEnv() cliEnv {
 		serve: func(ctx context.Context, paths dataPaths, localOnly bool) error {
 			logs := startLoggingAt(paths.LogDir)
 			defer logs.Close()
-			eng := engine.New(engine.Options{Paths: paths, LocalOnly: localOnly, Version: version, OnVerboseLogging: logs.SetVerbose})
+			exe, _ := serviceExePath()
+			eng := engine.New(engine.Options{Paths: paths, LocalOnly: localOnly, Version: version, OnVerboseLogging: logs.SetVerbose, WorkerExe: exe})
 			eng.Run(ctx)
 			return nil
 		},
@@ -79,7 +80,7 @@ func defaultCLIEnv() cliEnv {
 // IPC; read commands work from the data files when no engine answers.
 var cliCommands = map[string]bool{
 	"serve": true, "status": true, "printers": true, "jobs": true,
-	"doctor": true, "logs": true, "service": true,
+	"doctor": true, "logs": true, "service": true, "worker": true,
 	"pause": true, "resume": true, "share": true, "unshare": true,
 	"config": true,
 	"help":   true, "-h": true, "--help": true,
@@ -129,6 +130,10 @@ func runCLI(args []string, env cliEnv) (handled bool, code int) {
 		return true, cliShare(rest, env, false)
 	case "config":
 		return true, cliConfig(rest, env)
+	case "worker":
+		// Internal: the engine spawns `worker render` per job; it is
+		// handled before the CLI so its pipe protocol stays clean.
+		return true, usageError(env, "worker render (internal)")
 	}
 	return true, exitBadUsage
 }

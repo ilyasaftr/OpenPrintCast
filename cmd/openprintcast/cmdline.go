@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ilyasaftr/OpenPrintCast/internal/engine"
 	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
 	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
@@ -29,6 +30,11 @@ var setupFirewall = func(allowPublic bool) error {
 // lock or UI: CLI subcommands, elevated firewall setup and signed update
 // installation.
 func runCommandLine(args []string) (handled bool, code int) {
+	// The render worker speaks a pipe protocol on stdin/stdout; it must
+	// never attach to a console or start the UI.
+	if len(args) == 2 && args[0] == "worker" && args[1] == "render" {
+		return true, engine.RunWorker(os.Stdin, os.Stdout)
+	}
 	if handled, code := runMyGoUpdaterCommandLine(args); handled {
 		return handled, code
 	}

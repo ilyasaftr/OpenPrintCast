@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
@@ -64,6 +65,13 @@ type Options struct {
 	// startup and whenever a client changes it, so the service log
 	// follows the setting the tray switch controls.
 	OnVerboseLogging func(bool)
+	// WorkerExe, when set, renders each job in a supervised child
+	// process (`WorkerExe worker render`) so a driver crash or hang
+	// cannot take the service down. Empty renders in-process (tests).
+	WorkerExe string
+	// WorkerTimeout bounds one render job; zero means
+	// DefaultWorkerTimeout.
+	WorkerTimeout time.Duration
 }
 
 // New loads the config from opts.Paths, seeds printers from the
@@ -96,6 +104,8 @@ func New(opts Options) *Engine {
 
 	shared := bridgenet.NewSharedState(printers, &core.JobLog{})
 	shared.SetSpooler(backend)
+	// spooler is replaced below once the engine exists to read settings
+	// from, when worker isolation is on.
 	history := AttachJobHistory(shared.Jobs, paths.History, cfg.KeepJobHistory)
 
 	mode := opts.Mode
@@ -109,6 +119,19 @@ func New(opts Options) *Engine {
 	}
 	if e.onVerboseLogging != nil {
 		e.onVerboseLogging(cfg.VerboseLogging)
+	}
+	if opts.WorkerExe != "" {
+		shared.SetSpooler(workerSpooler{
+			Backend:    backend,
+			supervisor: &renderSupervisor{exe: opts.WorkerExe, timeout: opts.WorkerTimeout},
+			settings: func() workerSpec {
+				cfg := e.Config()
+				return workerSpec{
+					MaxDPI: cfg.MaxRenderDPI, Reverse: cfg.ReversePageOrder,
+					AutoFit: cfg.AutoRotateToFit,
+				}
+			},
+		})
 	}
 	shared.ObserveListen(func(bridgenet.ListenStatus) {
 		listen := e.listenStatus()
