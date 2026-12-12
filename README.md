@@ -15,9 +15,11 @@
   <a href="https://awesomemygo.dev/apps/openprintcast"><img alt="Listed on Awesome MyGo" src="https://awesomemygo.dev/badge.svg"></a>
 </p>
 
-OpenPrintCast is a small tray app that shares the printers on a Windows PC as
-AirPrint and IPP Everywhere printers. iPhone, iPad, Mac and Android find them automatically;
-there is nothing to install on the device.
+OpenPrintCast shares the printers on a Windows PC as AirPrint and IPP
+Everywhere printers. A Windows service does the sharing, so printing works
+before anyone signs in and keeps working when the app is closed; the tray app
+is where you manage it. iPhone, iPad, Mac and Android find the printers
+automatically; there is nothing to install on the device.
 
 ## Features
 
@@ -34,6 +36,8 @@ there is nothing to install on the device.
   change it in **Settings > General**.
 - **Reachability check.** Spots a blocked port or a Public network and fixes the
   firewall in one click.
+- **Works before sign-in.** Sharing runs as a Windows service under its own
+  low-privilege account; the tray app only manages it.
 - **Native and lightweight.** A single Windows executable written in Go, with a
   small memory footprint.
 
@@ -44,15 +48,24 @@ Download from [Releases](../../releases) and pick `amd64` (Intel, AMD) or
 
 | File | Description |
 | --- | --- |
-| `OpenPrintCast-Setup-<version>-<arch>.exe` | Installer for all users, with an optional firewall rule. |
-| `OpenPrintCast-<arch>.exe` | Standalone program, runs from any folder. |
+| `OpenPrintCast-Setup-<version>-<arch>.exe` | Installer for all users. Installs and starts the service; optional firewall rule. |
+| `OpenPrintCast-<arch>.exe` | The same program without the installer. Keep it in a fixed folder and choose **Install Service** in the app. |
 
 ## Use
 
-1. Start OpenPrintCast. It runs in the tray; closing the window hides it.
-2. On the **Printers** tab, switch on the printers to share.
+1. Install OpenPrintCast. Setup installs and starts the service; the app runs
+   in the tray and closing its window only hides it.
+2. On the **Printers** tab, switch on the printers to share. Changing sharing
+   settings asks for administrator approval, because they apply to every user
+   of the PC.
 3. On your device, pick the printer in the print dialog (on a Mac, add it in
    **Printers & Scanners**).
+
+Only printers installed for the whole PC are shared (USB or TCP/IP queues).
+A printer connection that belongs to your user account (`\\server\printer`)
+does not exist for the service, so add it as a local TCP/IP printer instead.
+If the service is ever stopped or removed, the app shows **Start Service** or
+**Install Service** and reconnects on its own.
 
 **Print to Folder:** choose a folder and switch it on. It appears on devices as
 `Print to Folder (<computer name>)`, and each document is saved as a PDF named
@@ -74,8 +87,13 @@ suites in CI (not PWG-certified).
   text to share when reporting a problem.
 - **"iPhone, iPad and Mac can't print here".** The driver doesn't report paper
   sizes, orientation or resolution. Update it, then choose **Scan Again**.
-- **Files.** Settings: `%APPDATA%\OpenPrintCast\config.json`. Logs and job
-  history: `%LOCALAPPDATA%\OpenPrintCast` (tray menu > **Open Log File**).
+- **Files.** Service settings, logs and job history:
+  `%ProgramData%\OpenPrintCast` (tray menu > **Open Log File** opens the
+  service log). Language, last tab and update choices stay per user in
+  `%APPDATA%\OpenPrintCast\config.json`.
+- **Upgrading from the tray-only versions.** Your printer choices, settings
+  and job history are imported once when the service is installed. After
+  that, the service copy is the one that counts.
 
 ## Privacy and security
 
@@ -84,12 +102,38 @@ network. Supply levels are read from the printer's own address over read-only
 SNMP. Update checks and signed update downloads use HTTPS with this
 repository's GitHub Releases. When you choose **Download**, MyGo verifies the
 update signature before installing and restarting the app; an installation in
-Program Files asks Windows for administrator approval. Updates are never
+Program Files asks Windows for administrator approval. The service is stopped
+before files are replaced and restarted on the new version after. Updates are never
 installed without that user action. SNMP and automatic update checks can both
 be turned off in Settings. Builds predating the MyGo updater need one manual
 update to an updater-enabled installer; subsequent installer updates can be
-installed from the app. Standalone executables continue to use the
+installed from the app. The non-installer executable continues to use the
 release-page download flow.
+
+## Command line
+
+The same executable is the CLI. Read commands work without administrator
+rights; changing sharing settings needs an elevated terminal.
+
+```text
+OpenPrintCast.exe status [--json]     Version, mode, printers, service state
+OpenPrintCast.exe printers [--json]   Discovered printers and sharing state
+OpenPrintCast.exe jobs [--json]       Finished job history
+OpenPrintCast.exe doctor [--json]     Check config, printers, port, spooler, service
+OpenPrintCast.exe logs [--tail N]     Print the newest service log
+OpenPrintCast.exe pause | resume      Pause or resume sharing (admin)
+OpenPrintCast.exe share <name>        Share a printer (admin)
+OpenPrintCast.exe unshare <name>      Stop sharing a printer (admin)
+OpenPrintCast.exe jobs cancel <id>    Cancel a running job
+OpenPrintCast.exe config get [key]    Show engine settings
+OpenPrintCast.exe config set <key> <value>
+                                      Change a setting (admin), for example
+                                      config set reverse_page_order true
+OpenPrintCast.exe service install     Install + start the service (admin)
+OpenPrintCast.exe service uninstall|start|stop|repair|status
+OpenPrintCast.exe serve --headless    Run the engine in the foreground (debug)
+OpenPrintCast.exe help                Full help, including the PowerShell note
+```
 
 ## Build from source
 
