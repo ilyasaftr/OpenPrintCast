@@ -1,6 +1,6 @@
 module github.com/ilyasaftr/OpenPrintCast
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/OpenPrinting/goipp v1.2.1-0.20260630192304-61012e2ae9bf
@@ -11,7 +11,7 @@ require (
 	github.com/miekg/dns v1.1.74
 	github.com/tetratelabs/wazero v1.12.0
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.51.0
 )
 
@@ -24,7 +24,7 @@ require (
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/ulikunitz/xz v0.5.17 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
