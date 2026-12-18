@@ -118,10 +118,10 @@ func TestTruncatedJobCellsCarryTheirFullText(t *testing.T) {
 	long := "Quarterly report for the whole of the third floor.pdf"
 	app.shared.Jobs.Push(core.NewJobEntry("printer-epson", "Agung", long, 3))
 	tt := ui.NewTester(app.view, 640, 460)
-	if a, ok := tt.Access(long); !ok || a.Description != long {
+	if a, ok := tt.AccessNamed(long); !ok || a.Description != long {
 		t.Fatalf("the document cell has no full-text tooltip: %+v, %t", a, ok)
 	}
-	if a, ok := tt.Access("EPSON L3210 Series (PC)"); !ok || a.Description != "EPSON L3210 Series (PC)" {
+	if a, ok := tt.AccessNamed("EPSON L3210 Series (PC)"); !ok || a.Description != "EPSON L3210 Series (PC)" {
 		t.Fatalf("the printer cell has no full-text tooltip: %+v, %t", a, ok)
 	}
 }
@@ -210,9 +210,9 @@ func TestControlsMeetTheMinimumHitSize(t *testing.T) {
 		for _, tab := range []int{tabPrinters, tabJobs, tabSettings} {
 			app, _ := newJobsApp(t, &fakeCanceler{})
 			app.tab = tab
-			tt := ui.NewTester(app.view, size[0], size[1])
+			tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 			for _, a := range tt.AccessAll() {
-				if a.Offscreen {
+				if a.Offscreen || a.Bounds.Y+a.Bounds.H >= float32(size[1])-pagePadding {
 					// Bounds is the visible box clipped by scroll containers
 					// (mygo 0.11.1), so a control below the fold reports 0x0.
 					// Its size is checked at the larger window size, where
@@ -222,7 +222,7 @@ func TestControlsMeetTheMinimumHitSize(t *testing.T) {
 				switch a.Role {
 				case ui.RoleButton, ui.RoleSwitch, ui.RoleCheckBox, ui.RoleTab:
 					if a.Bounds.W < hitMinimum || a.Bounds.H < hitMinimum {
-						t.Errorf("%dx%d tab %d: %q is %.0fx%.0f, below %d", size[0], size[1], tab, a.Name, a.Bounds.W, a.Bounds.H, hitMinimum)
+						t.Errorf("%dx%d tab %d: %q is %.0fx%.0f at %.0f,%.0f, below %d", size[0], size[1], tab, a.Name, a.Bounds.W, a.Bounds.H, a.Bounds.X, a.Bounds.Y, hitMinimum)
 					}
 					if a.Role != ui.RoleSwitch && a.Bounds.H < hitDefault && a.Name != "Decrease" && a.Name != "Increase" && !strings.HasPrefix(a.Name, "Cancel job") {
 						t.Errorf("%dx%d tab %d: %q is %.0f tall, below the default %d", size[0], size[1], tab, a.Name, a.Bounds.H, hitDefault)

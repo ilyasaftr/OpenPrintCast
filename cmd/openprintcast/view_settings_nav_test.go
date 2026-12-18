@@ -45,7 +45,7 @@ func TestSidebarMarksUpdatesWhileAnUpdateIsOnOffer(t *testing.T) {
 	if !tt.HasText("1") {
 		t.Fatalf("no mark on the Updates item; texts: %q", tt.Texts())
 	}
-	if _, ok := tt.Access(tabAccessibleName(tabItem{label: "Updates", badge: 1, badgeName: updateBadgeName})); !ok {
+	if _, ok := tt.AccessNamed(tabAccessibleName(tabItem{label: "Updates", badge: 1, badgeName: updateBadgeName})); !ok {
 		t.Fatal("the Updates item does not say an update is available")
 	}
 }

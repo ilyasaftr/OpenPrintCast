@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -89,7 +90,7 @@ func TestReceivedColumnStaysFirstAndFollowsTheRegionLive(t *testing.T) {
 func TestReceivedCompactLayoutKeepsEveryColumnAndAbbreviates(t *testing.T) {
 	for _, r := range []reader{readerEN24, readerDE, readerJA} {
 		_, tt := newReceivedApp(t, r)
-		tt.SetSize(640, 460)
+		tt.Resize(640, 460)
 		for _, label := range append(receivedLabels(r, compactTimeLayouts),
 			localize(r.language, "Received"), localize(r.language, "Document"), localize(r.language, "Printer"),
 			localize(r.language, "Status"), localize(r.language, "Cancelled")) {
@@ -98,7 +99,7 @@ func TestReceivedCompactLayoutKeepsEveryColumnAndAbbreviates(t *testing.T) {
 				t.Errorf("%s: %q is missing or outside the window: %v", r.name, label, rect)
 			}
 		}
-		if _, ok := tt.Access("Cancel job doc0.pdf"); !ok {
+		if _, ok := tt.AccessNamed("Cancel job doc0.pdf"); !ok {
 			t.Errorf("%s: the compact layout lost the Cancel button", r.name)
 		}
 	}
@@ -109,9 +110,9 @@ func TestReceivedCompactLayoutKeepsEveryColumnAndAbbreviates(t *testing.T) {
 func textMeter(language string) func(string) float32 {
 	var text string
 	var width float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		width, _ = c.MeasureText(0, ui.Span{Text: text})
-		ui.Text(c, "")
+	tt := ui.NewTester(func() {
+		width = ui.ShapeText(text, style.Attr{}, 0).Width
+		ui.Text("")
 	}, 300, 100)
 	tt.SetLocale(language)
 	return func(s string) float32 {
@@ -165,7 +166,7 @@ func TestReceivedCellsAreNotClippedAtTheDefaultFont(t *testing.T) {
 		for _, r := range []reader{readerENUS, readerID, readerDE, readerJA} {
 			width := textMeter(r.language)
 			_, tt := newReceivedApp(t, r)
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			layouts := fullTimeLayouts
 			if size[0] < wideJobsWidth {
 				layouts = compactTimeLayouts
@@ -199,7 +200,7 @@ func TestSnapshotJobsAcrossEveryRecency(t *testing.T) {
 	snapshot(t, tt, "jobs-dates")
 	tt.SetDark(true)
 	snapshot(t, tt, "jobs-dates-dark")
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "jobs-dates-min-dark")
 	tt.SetDark(false)
 	snapshot(t, tt, "jobs-dates-min")
@@ -207,8 +208,8 @@ func TestSnapshotJobsAcrossEveryRecency(t *testing.T) {
 		tt.SetLocale(r.language)
 		tt.SetRegion(r.region)
 		snapshot(t, tt, "jobs-dates-min-"+r.language)
-		tt.SetSize(860, 620)
+		tt.Resize(860, 620)
 		snapshot(t, tt, "jobs-dates-"+r.language)
-		tt.SetSize(640, 460)
+		tt.Resize(640, 460)
 	}
 }

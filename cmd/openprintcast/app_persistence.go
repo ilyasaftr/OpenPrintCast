@@ -89,6 +89,7 @@ func (a *bridgeApp) persistPrinters() {
 func (a *bridgeApp) saveConfig(action string) {
 	if !a.trySaveConfig(action) {
 		a.notices.PostError(saveFailedNotice)
+		a.refresh()
 	}
 }
 

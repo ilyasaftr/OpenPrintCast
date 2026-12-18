@@ -49,7 +49,7 @@ func TestJobsStatusStaysVisibleInCompactWindow(t *testing.T) {
 	app := newTestApp(t)
 	app.tab = 1
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
-		tt := ui.NewTester(app.view, size[0], size[1])
+		tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 		for _, label := range []string{"Status", "Completed", "Failed", "invoice.pdf"} {
 			r, ok := tt.Find(label)
 			if !ok || r.X < 0 || r.X+r.W > float32(size[0]) {

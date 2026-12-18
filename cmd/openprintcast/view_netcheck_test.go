@@ -18,7 +18,7 @@ import (
 func bannerView(t *testing.T, answer reach.Assessment, w, h int) (*netRig, *ui.Tester) {
 	t.Helper()
 	rig := newNetRig(t, answer)
-	tt := ui.NewTester(rig.app.view, w, h)
+	tt := ui.NewTester(rig.app.view, float32(w), float32(h))
 	runFirstCheck(tt, rig.app)
 	return rig, tt
 }
@@ -121,7 +121,7 @@ func TestBannerIsAccessibleAndAnnouncedOnce(t *testing.T) {
 	if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
 		t.Fatalf("announced %q, want one announcement %q", got, want)
 	}
-	if _, ok := tt.Access(want); !ok {
+	if _, ok := tt.AccessNamed(want); !ok {
 		t.Fatalf("the banner has no accessible name %q", want)
 	}
 	for _, name := range []string{"Open Network Settings", "Allow on This Network…", "Check Again", "Copy Diagnostics"} {
@@ -137,11 +137,11 @@ func TestBannerIsAccessibleAndAnnouncedOnce(t *testing.T) {
 	}
 	// Fixed, then broken again: it is a new appearance.
 	rig.checker.answer = okVerdict
-	rig.app.requestNetCheck(tt.Now(), false)
+	rig.app.requestNetCheck(time.Unix(1_000_000, 0), false) // the Tester clock starts here
 	tt.Frame()
 	tt.Frame()
 	rig.checker.answer = publicVerdict
-	rig.app.requestNetCheck(tt.Now(), false)
+	rig.app.requestNetCheck(time.Unix(1_000_000, 0), false) // the Tester clock starts here
 	tt.Frame()
 	tt.Frame()
 	if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
@@ -168,7 +168,7 @@ func TestStatusPillWarnsWithTextAndSymbol(t *testing.T) {
 	if !tt.HasText(netNeedsAttentionPill) {
 		t.Fatalf("pill text missing; texts: %q", tt.Texts())
 	}
-	if _, ok := tt.Access("Status: " + netNeedsAttentionPill); !ok {
+	if _, ok := tt.AccessNamed("Status: " + netNeedsAttentionPill); !ok {
 		t.Fatal("the pill's accessible name does not carry the warning")
 	}
 	_, healthy := bannerView(t, okVerdict, 860, 620)
@@ -398,7 +398,7 @@ func TestSettingsShowsTheNetworkCheckRow(t *testing.T) {
 		t.Fatalf("clipboard = %q", rig.clipboard.texts)
 	}
 	tt.SetDark(true)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "net-settings-problem-dark-640")
 }
 
@@ -418,5 +418,5 @@ func TestSettingsRowSaysCouldntCheckForUnknown(t *testing.T) {
 func clickSettingsButton(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	info := scrollToControl(t, tt, ui.RoleButton, name, windowHeight)
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 }

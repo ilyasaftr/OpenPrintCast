@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -62,7 +63,7 @@ func TestAboutShowsCurrentLogPathAndFollowsChanges(t *testing.T) {
 	snapshot(t, tt, "settings-bottom")
 
 	logs.setPath("/logs/2024-05-02.log")
-	tt.Frame()
+	tt.Advance(time.Second) // About re-reads the path once a second
 	if !tt.HasText("/logs/2024-05-02.log") || tt.HasText("/logs/2024-05-01.log") {
 		t.Fatalf("About did not follow the path change; texts: %q", tt.Texts())
 	}
@@ -103,14 +104,16 @@ func TestSettingsSectionsRender(t *testing.T) {
 	app := newTestApp(t)
 	app.tab, app.openAtLogin = tabSettings, true
 	tt := ui.NewTester(app.view, 860, 620)
-	for _, section := range []struct{ id, text string }{{sectionGeneral, "Startup"}, {sectionAbout, "Log file"}, {sectionNetwork, "Network check"}} {
-		app.settingsSection = section.id
+	for _, section := range []struct{ id, label, text string }{{sectionGeneral, "General", "Startup"}, {sectionAbout, "About", "Log file"}, {sectionNetwork, "Network", "Network check"}} {
+		if err := tt.Click(section.label); err != nil {
+			t.Fatal(err)
+		}
 		for _, view := range []struct {
 			dark          bool
 			width, height int
 		}{{false, 860, 620}, {true, 860, 620}, {false, 640, 460}, {true, 640, 460}} {
 			tt.SetDark(view.dark)
-			tt.SetSize(view.width, view.height)
+			tt.Resize(float32(view.width), float32(view.height))
 			if !tt.HasText(section.text) {
 				t.Fatalf("%s %dx%d: %q not shown; texts: %q", section.id, view.width, view.height, section.text, tt.Texts())
 			}

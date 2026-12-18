@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -46,7 +47,7 @@ const (
 
 // statusColor is the tint of a job's status symbol; the label next to it
 // always carries the meaning, so color is never the only signal.
-func statusColor(t *ui.Theme, s core.JobStatus) ui.Color {
+func statusColor(t *ui.Theme, s core.JobStatus) style.Color {
 	if s == core.JobPrinting {
 		return accentForeground(t)
 	}
@@ -55,62 +56,103 @@ func statusColor(t *ui.Theme, s core.JobStatus) ui.Color {
 }
 
 // viewJobs shows the shared job history newest first in a virtualized
-// table inside a rounded container, re-reading it every frame the After
-// timer schedules. Status pairs a symbol with its label.
-func (a *bridgeApp) viewJobs(c *ui.Context) {
-	c.After(jobsRefreshInterval)
-	jobs := newestFirst(a.shared.Jobs.List())
-	a.jobsToolbar(c, jobs)
-	if len(jobs) == 0 {
-		a.jobsEmptyState(c)
+// table inside a rounded container. A timer re-reads the shared JobLog
+// into the table's items signal every jobsRefreshInterval, so rows
+// update in place; the surrounding chrome remakes only when the page
+// flips between empty and non-empty, Clear Finished becomes available,
+// or the window crosses the wide-layout width. Status pairs a symbol
+// with its label.
+func (a *bridgeApp) viewJobs() {
+	c := ui.Current()
+	a.armJobsTimer()
+	// Re-read the log when the page is made and at each body remake;
+	// between remakes the timer keeps the signal fresh.
+	ui.Watch(a.revision().Get, func(int, int) {
+		a.jobsSignal().Set(newestFirst(a.shared.Jobs.List()))
+	})
+	type jobsKey struct {
+		empty, finished, compact bool
+	}
+	ui.DynamicOn(func() jobsKey {
+		current := a.jobsSignal().Get()
+		return jobsKey{len(current) == 0, hasFinishedJobs(current), c.Size().Get().Width < wideJobsWidth}
+	}, func(key jobsKey) {
+		current := a.jobsSignal().Peek()
+		a.jobsToolbar(current)
+		if key.empty {
+			a.jobsEmptyState()
+			return
+		}
+		a.jobsTable(key.compact)
+	})
+}
+
+// armJobsTimer keeps the Jobs items signal fresh. It is armed once; the
+// wake reschedules itself, so leaving the page does not stack timers and
+// returning finds current rows.
+func (a *bridgeApp) armJobsTimer() {
+	if a.jobsWakeCancel != nil {
 		return
 	}
-	a.jobsTable(c, jobs)
+	var tick func()
+	tick = func() {
+		a.jobsSignal().Set(newestFirst(a.shared.Jobs.List()))
+		a.jobsWakeCancel = ui.Current().After(jobsRefreshInterval, tick)
+	}
+	a.jobsWakeCancel = ui.Current().After(jobsRefreshInterval, tick)
 }
 
 // jobsToolbar holds the page caption and the Clear Finished action.
-func (a *bridgeApp) jobsToolbar(c *ui.Context, jobs []core.JobEntry) {
-	ui.Row(c).Gap(controlGap).Children(func() {
-		translatedText(c, "Latest jobs from your devices, newest first.").TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
-		if ui.Button(c, "").Label(localize(c.Locale(), "Clear Finished")).Tooltip(localize(c.Locale(), clearFinishedTip)).Disabled(!hasFinishedJobs(jobs)).Children(func() {
-			ui.Icon(c, trashIcon).FontSize(clearFinishedIconSize)
-			translatedText(c, "Clear Finished").SingleLine()
-		}).Clicked() {
-			a.clearFinishedWithUndo(c)
-		}
+func (a *bridgeApp) jobsToolbar(jobs []core.JobEntry) {
+	c := ui.Current()
+	ui.Row().Style(style.Gap(controlGap)).Children(func() {
+		translatedText("Latest jobs from your devices, newest first.").Style(style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		ui.Button("").Label(localize(c.Locale(), "Clear Finished")).Tooltip(localize(c.Locale(), clearFinishedTip)).Disabled(!hasFinishedJobs(jobs)).Children(func() {
+			ui.Icon(trashIcon).Style(style.FontSize(clearFinishedIconSize))
+			translatedText("Clear Finished").Style(style.SingleLine(true))
+		}).OnClick(func() {
+			a.clearFinishedWithUndo()
+		})
 	})
 }
 
 // jobsEmptyState explains the empty history and offers a way back to the
 // printers page.
-func (a *bridgeApp) jobsEmptyState(c *ui.Context) {
-	emptyState(c, printerIcon, "No Print Jobs",
+func (a *bridgeApp) jobsEmptyState() {
+	c := ui.Current()
+	emptyState(printerIcon, "No Print Jobs",
 		"When someone prints to a shared printer from an iPhone, iPad, Mac or Android device, the job shows up here.", func() {
-			if ui.Button(c, localize(c.Locale(), "Show Printers")).Clicked() {
-				a.tab = tabPrinters
-			}
+			ui.Button(localize(c.Locale(), "Show Printers")).OnClick(func() {
+				a.setTab(tabPrinters)
+			})
 		})
 }
 
 // jobsTable renders the job history inside a rounded, clipped container.
-func (a *bridgeApp) jobsTable(c *ui.Context, jobs []core.JobEntry) {
-	t := c.Theme()
-	width, _ := c.Size()
+// Items come from the signal the timer refreshes; rows are keyed by job
+// ID, so a status change remakes only that row.
+func (a *bridgeApp) jobsTable(compact bool) {
+	c := ui.Current()
+	width := float32(wideJobsWidth)
+	if compact {
+		width = wideJobsWidth - 1
+	}
 	cols := jobColumns(width)
+	keys := make([]string, len(cols))
 	for i := range cols {
+		keys[i] = cols[i].Title
 		cols[i].Title = localize(c.Locale(), cols[i].Title)
 	}
-	compact := width < wideJobsWidth
-	times := jobTimes{now: a.currentTime(), dates: newCLDRDates(c.Locale(), c.Region()), layouts: fullTimeLayouts}
-	a.jobsList.RowHeight = jobsRowHeight
+	times := jobTimes{now: a.currentTime(), dates: newCLDRDates(c.Locale(), c.Region().Peek()), layouts: fullTimeLayouts}
+	rowHeight := float32(jobsRowHeight)
 	if compact {
-		a.jobsList.RowHeight = 0 // rows with a reason under their status are taller
+		rowHeight = 0 // rows with a reason under their status are taller
 		times.layouts = compactTimeLayouts
 	}
-	ui.Column(c).Grow(1).Radius(groupRadius).Border(hairline, t.Border).Clip().Children(func() {
-		ui.Table(c, &a.jobsList, cols, len(jobs), func(row, col int) {
-			a.jobCell(c, jobs[row], cols[col].Title, compact, times)
-		}).Grow(1)
+	ui.Column().Style(style.Grow(1), style.Radius(groupRadius), style.BorderWidth(hairline), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip)).Children(func() {
+		ui.Table(a.jobsSignal(), func(job core.JobEntry) string { return job.ID }, cols, func(job core.JobEntry, col int) {
+			a.jobCell(job, keys[col], compact, times)
+		}).RowHeight(rowHeight).Style(style.Grow(1))
 	})
 }
 
@@ -133,45 +175,46 @@ func jobColumns(width float32) []ui.TableColumn {
 	}
 	return []ui.TableColumn{
 		{Title: colReceived, Width: jobReceivedWidth}, {Title: colDocument}, {Title: colUser, Width: jobUserWidth},
-		{Title: colPrinter, Width: jobPrinterWideWidth}, {Title: colPages, Width: jobPagesWidth, Align: ui.End},
+		{Title: colPrinter, Width: jobPrinterWideWidth}, {Title: colPages, Width: jobPagesWidth, Align: style.End},
 		{Title: colStatus, Width: jobStatusWidth}, {Title: colDetails, Width: jobDetailsWidth},
 	}
 }
 
 // jobCell renders one cell of the jobs table for the named column; compact
 // is the narrow layout, which has no Details column.
-func (a *bridgeApp) jobCell(c *ui.Context, job core.JobEntry, column string, compact bool, times jobTimes) {
+func (a *bridgeApp) jobCell(job core.JobEntry, column string, compact bool, times jobTimes) {
+	c := ui.Current()
 	switch column {
-	case localize(c.Locale(), colReceived):
-		fullTextOf(ui.Text(c, times.label(job.CreatedAt)), times.detail(job.CreatedAt))
-	case localize(c.Locale(), colDocument):
-		fullText(c, jobDocument(job.Filename))
-	case localize(c.Locale(), colUser):
-		fullText(c, job.User)
-	case localize(c.Locale(), colPrinter):
+	case colReceived:
+		fullTextOf(ui.Text(times.label(job.CreatedAt)), times.detail(job.CreatedAt))
+	case colDocument:
+		fullText(jobDocument(job.Filename))
+	case colUser:
+		fullText(job.User)
+	case colPrinter:
 		label := printerLabel(a.printers, job.PrinterID)
 		if job.PrinterID == folderPrinterID {
 			label = localize(c.Locale(), label)
 		}
-		fullText(c, label)
-	case localize(c.Locale(), colPages):
-		translatedText(c, jobPages(job.Pages)).SingleLine()
-	case localize(c.Locale(), colStatus):
-		a.jobStatusCell(c, job, compact)
-	case localize(c.Locale(), colDetails):
-		jobDetailsCell(c, job.Reason)
+		fullText(label)
+	case colPages:
+		translatedText(jobPages(job.Pages)).Style(style.SingleLine(true))
+	case colStatus:
+		a.jobStatusCell(job, compact)
+	case colDetails:
+		jobDetailsCell(job.Reason)
 	}
 }
 
 // fullText is a single-line cell whose tooltip shows the whole text, for
 // when the column is too narrow to.
-func fullText(c *ui.Context, text string) {
-	fullTextOf(ui.Text(c, text), text)
+func fullText(text string) {
+	fullTextOf(ui.Text(text), text)
 }
 
 // fullTextOf makes text single-line with the whole of it as its tooltip.
 func fullTextOf(text ui.Element, whole string) {
-	text.SingleLine().Tooltip(whole)
+	text.Style(style.SingleLine(true)).Tooltip(whole)
 }
 
 // showsReasonInline reports whether a job's reason goes under its status:
@@ -183,17 +226,21 @@ func showsReasonInline(compact bool, job core.JobEntry) bool {
 
 // jobStatusCell pairs the status symbol with its label, and offers Cancel
 // while the job is still in flight. A reason shown inline sits under them.
-func (a *bridgeApp) jobStatusCell(c *ui.Context, job core.JobEntry, compact bool) {
+func (a *bridgeApp) jobStatusCell(job core.JobEntry, compact bool) {
+	c := ui.Current()
 	inline := showsReasonInline(compact, job)
-	ui.Column(c).Gap(captionTextGap).Children(func() {
-		ui.Row(c).Gap(statusCellGap).Children(func() {
-			jobStatusLabel(c, job, !inline)
-			if jobInFlight(job.Status) && iconButton(c, closeIcon, "Cancel job "+jobDocument(job.Filename), "Cancel this job") {
-				c.Toast(localizedJobToast(c.Locale(), a.cancelJob(job)))
+	ui.Column().Style(style.Gap(captionTextGap)).Children(func() {
+		ui.Row().Style(style.Gap(statusCellGap)).Children(func() {
+			jobStatusLabel(job, !inline)
+			if jobInFlight(job.Status) {
+				iconButton(closeIcon, "Cancel job "+jobDocument(job.Filename), "Cancel this job", func() {
+					c.Toast(localizedJobToast(c.Locale(), a.cancelJob(job)))
+					a.jobsSignal().Set(newestFirst(a.shared.Jobs.List()))
+				})
 			}
 		})
 		if inline {
-			fullTextOf(captionText(c, job.Reason, c.Theme().TextMuted), job.Reason)
+			fullTextOf(captionText(job.Reason, style.Palette.TextMuted), job.Reason)
 		}
 	})
 }
@@ -202,11 +249,11 @@ func (a *bridgeApp) jobStatusCell(c *ui.Context, job core.JobEntry, compact bool
 // has one and tip is set, is the tooltip (the label names the element for
 // assistive technology, which reads the tooltip as its description). tip is
 // off when the reason is already shown as text beside it.
-func jobStatusLabel(c *ui.Context, job core.JobEntry, tip bool) {
+func jobStatusLabel(job core.JobEntry, tip bool) {
 	label, _ := jobStatus(job.Status)
-	row := ui.Row(c).Gap(statusCellGap).Shrink(0).Children(func() {
-		ui.Icon(c, jobStatusIcon(job.Status)).FontSize(jobStatusIconSize).TextColor(statusColor(c.Theme(), job.Status))
-		translatedText(c, label).SingleLine()
+	row := ui.Row().Style(style.Gap(statusCellGap), style.NoShrink(true)).Children(func() {
+		ui.Icon(jobStatusIcon(job.Status)).Style(style.FontSize(jobStatusIconSize), style.TextColor(statusColor(currentTheme(), job.Status)))
+		translatedText(label).Style(style.SingleLine(true))
 	})
 	if tip && job.Reason != "" {
 		row.Label(label).Tooltip(job.Reason)
@@ -215,8 +262,8 @@ func jobStatusLabel(c *ui.Context, job core.JobEntry, tip bool) {
 
 // jobDetailsCell is the muted failure or cancel reason, truncated to the
 // column with the full text as its tooltip.
-func jobDetailsCell(c *ui.Context, reason string) {
-	text := translatedText(c, jobDetails(reason)).TextColor(c.Theme().TextMuted).SingleLine()
+func jobDetailsCell(reason string) {
+	text := translatedText(jobDetails(reason)).Style(style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	if reason != "" {
 		text.Tooltip(reason)
 	}

@@ -10,7 +10,7 @@ import (
 
 // scrollToControl scrolls the settings page until the named control is
 // fully inside the window, and returns its accessible info.
-func scrollToControl(t *testing.T, tt *ui.Tester, role ui.Role, name string, windowH float32) ui.AccessInfo {
+func scrollToControl(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string, windowH float32) ui.AccessInfo {
 	t.Helper()
 	const step = 120
 	for i := 0; i < 40; i++ {
@@ -21,7 +21,7 @@ func scrollToControl(t *testing.T, tt *ui.Tester, role ui.Role, name string, win
 		if info.Bounds.Y >= 0 && info.Bounds.Y+info.Bounds.H <= windowH {
 			return info
 		}
-		tt.Scroll(430, windowH/2, 0, step)
+		tt.Scroll(ui.Point{X: 430, Y: windowH / 2}, 0, step)
 	}
 	t.Fatalf("%q never scrolled into view", name)
 	return ui.AccessInfo{}
@@ -30,7 +30,7 @@ func scrollToControl(t *testing.T, tt *ui.Tester, role ui.Role, name string, win
 func toggleSwitch(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
 	t.Helper()
 	sw := scrollToControl(t, tt, ui.RoleSwitch, name, 620)
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	after, _ := tt.AccessByRole(ui.RoleSwitch, name)
 	return after
 }
@@ -64,7 +64,7 @@ func TestStartupGroupWordingAndAccessibleLabel(t *testing.T) {
 			t.Errorf("startup group missing %q; texts: %q", want, tt.Texts())
 		}
 	}
-	if _, ok := tt.Access(startWithWindowsLabel); !ok {
+	if _, ok := tt.AccessNamed(startWithWindowsLabel); !ok {
 		t.Fatal("nothing is labelled Start with Windows")
 	}
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, startWithWindowsLabel); !ok || sw.Checked {

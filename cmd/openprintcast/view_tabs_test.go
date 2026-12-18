@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -15,7 +16,7 @@ func appWithFailureBadge(t *testing.T) (*bridgeApp, *core.JobLog) {
 	t.Helper()
 	app := newTestApp(t)
 	jobs := &core.JobLog{}
-	tally := &failureTally{}
+	tally := &failureTally{changed: app.refresh} // production hops to the main thread first
 	jobs.Observe(tally.OnJob)
 	app.shared.Jobs = jobs
 	app.failures = tally
@@ -181,7 +182,7 @@ func TestBadgeColorsCarryTheNumber(t *testing.T) {
 		}
 	}
 	custom := ui.DarkTheme()
-	custom.Danger = ui.Hex("#990000") // as a contrast setting would
+	custom.Danger = s.Hex("#990000") // as a contrast setting would
 	if fill, _ := badgeColors(custom); fill != custom.Danger {
 		t.Fatal("a danger color the desktop changed was overridden")
 	}

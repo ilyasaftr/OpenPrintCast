@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -40,42 +42,45 @@ const (
 )
 
 // printingSettingsGroup holds the render settings; each control saves on change.
-func (a *bridgeApp) printingSettingsGroup(c *ui.Context) {
-	groupHeader(c, "Printing", nil)
-	listGroupInset(c, settingInset,
+func (a *bridgeApp) printingSettingsGroup() {
+	c := ui.Current()
+	groupHeader("Printing", nil)
+	listGroupInset(settingInset,
 		func() {
-			settingRow(c, "Reverse page order", "Print pages last to first, for printers that stack paper face up.", func() {
-				a.settingSwitch(c, &a.reversePageOrder, "Reverse page order")
+			settingRow("Reverse page order", "Print pages last to first, for printers that stack paper face up.", func() {
+				a.settingSwitch(&a.reversePageOrder, "Reverse page order")
 			})
 		},
 		func() {
-			settingRow(c, "Auto-rotate to fit", "Rotate pages to match the paper orientation.", func() {
-				a.settingSwitch(c, &a.autoRotateToFit, "Auto-rotate to fit")
+			settingRow("Auto-rotate to fit", "Rotate pages to match the paper orientation.", func() {
+				a.settingSwitch(&a.autoRotateToFit, "Auto-rotate to fit")
 			})
 		},
 		func() {
-			settingRow(c, readSupplyLevelsLabel, readSupplyLevelsDetail, func() {
-				if ui.Switch(c, &a.cfg.ReadSupplyLevels).Label(localize(c.Locale(), readSupplyLevelsLabel)).Changed() {
+			settingRow(readSupplyLevelsLabel, readSupplyLevelsDetail, func() {
+				boolSwitch(&a.cfg.ReadSupplyLevels, localize(c.Locale(), readSupplyLevelsLabel), func() {
 					a.readSupplyLevelsChanged()
-				}
+				})
 			})
 		},
 		func() {
-			settingRow(c, "Maximum quality",
+			settingRow("Maximum quality",
 				localizeFormat(c.Locale(), "From %d to %d DPI. Higher is sharper but slower to print.", core.MinRenderDPI, core.MaxRenderDPI),
-				func() { a.qualityControl(c) })
+				func() { a.qualityControl() })
 		})
-	groupFooter(c, "Changes apply immediately.", c.Theme().TextMuted)
+	groupFooter("Changes apply immediately.", s.Palette.TextMuted)
 }
 
-func (a *bridgeApp) languageGroup(c *ui.Context) {
-	groupHeader(c, "Language", nil)
-	listGroupInset(c, settingInset, func() {
-		settingRow(c, "Language", "Choose the language used by OpenPrintCast.", func() {
-			selected := localize(c.Locale(), languageChoiceLabel(a.cfg.Language))
-			if ui.Select(c, &selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).Changed() {
-				a.changeLanguage(languageIDForLabel(c.Locale(), selected))
-			}
+func (a *bridgeApp) languageGroup() {
+	c := ui.Current()
+	groupHeader("Language", nil)
+	listGroupInset(settingInset, func() {
+		settingRow("Language", "Choose the language used by OpenPrintCast.", func() {
+			selected := ui.NewSignal(localize(c.Locale(), languageChoiceLabel(a.cfg.Language)))
+			ui.Select(selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).OnChange(func() {
+				a.changeLanguage(languageIDForLabel(c.Locale(), selected.Peek()))
+				a.refresh()
+			})
 		})
 	})
 }
@@ -88,30 +93,33 @@ func (a *bridgeApp) changeLanguage(id string) {
 }
 
 // settingSwitch is a switch bound to a render setting that persists on change.
-func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string) {
-	if ui.Switch(c, value).Label(localize(c.Locale(), label)).Changed() {
+func (a *bridgeApp) settingSwitch(value *bool, label string) {
+	c := ui.Current()
+	boolSwitch(value, localize(c.Locale(), label), func() {
 		a.persistSettings()
-	}
+	})
 }
 
 // qualityControl is the DPI number field; out-of-range input is clamped.
-func (a *bridgeApp) qualityControl(c *ui.Context) {
-	dpi := float64(a.maxRenderDPI)
-	if ui.NumberInput(c, &dpi, core.MinRenderDPI, core.MaxRenderDPI, dpiStep).Label(localize(c.Locale(), "Maximum quality in DPI")).Width(dpiFieldWidth).Changed() {
-		a.maxRenderDPI = core.ClampRenderDPI(int(math.Round(dpi)))
+func (a *bridgeApp) qualityControl() {
+	c := ui.Current()
+	dpi := ui.NewSignal(float64(a.maxRenderDPI))
+	ui.NumberInput(dpi, core.MinRenderDPI, core.MaxRenderDPI, dpiStep).Label(localize(c.Locale(), "Maximum quality in DPI")).Style(s.Width(dpiFieldWidth)).OnChange(func() {
+		a.maxRenderDPI = core.ClampRenderDPI(int(math.Round(dpi.Peek())))
 		a.persistSettings()
-	}
-	translatedText(c, "DPI").TextColor(c.Theme().TextMuted)
+	})
+	translatedText("DPI").Style(s.TextColor(s.Palette.TextMuted))
 }
 
 // notificationsGroup holds the failure-notification switch; it saves on change.
-func (a *bridgeApp) notificationsGroup(c *ui.Context) {
-	groupHeader(c, "Notifications", nil)
-	listGroupInset(c, settingInset, func() {
-		settingRow(c, notifyOnFailureLabel, localizedNotifyDetail(c.Locale(), a.notifyHealth), func() {
-			if ui.Switch(c, &a.cfg.NotifyOnFailure).Label(localize(c.Locale(), notifyOnFailureLabel)).Changed() {
+func (a *bridgeApp) notificationsGroup() {
+	c := ui.Current()
+	groupHeader("Notifications", nil)
+	listGroupInset(settingInset, func() {
+		settingRow(notifyOnFailureLabel, localizedNotifyDetail(c.Locale(), a.notifyHealth), func() {
+			boolSwitch(&a.cfg.NotifyOnFailure, localize(c.Locale(), notifyOnFailureLabel), func() {
 				a.notifyOnFailureChanged()
-			}
+			})
 		})
 	})
 }
@@ -148,37 +156,47 @@ func notifyDetail(r notificationStatusReader) string {
 }
 
 // historyGroup holds the Keep job history switch; it saves on change.
-func (a *bridgeApp) historyGroup(c *ui.Context) {
-	groupHeader(c, "History", nil)
-	listGroupInset(c, settingInset, func() {
-		settingRow(c, keepJobHistoryLabel, keepJobHistoryDetail, func() {
-			if ui.Switch(c, &a.cfg.KeepJobHistory).Label(localize(c.Locale(), keepJobHistoryLabel)).Changed() {
+func (a *bridgeApp) historyGroup() {
+	c := ui.Current()
+	groupHeader("History", nil)
+	listGroupInset(settingInset, func() {
+		settingRow(keepJobHistoryLabel, keepJobHistoryDetail, func() {
+			boolSwitch(&a.cfg.KeepJobHistory, localize(c.Locale(), keepJobHistoryLabel), func() {
 				a.keepJobHistoryChanged()
-			}
+			})
 		})
 	})
-	groupFooter(c, keepJobHistoryFooter, c.Theme().TextMuted)
+	groupFooter(keepJobHistoryFooter, s.Palette.TextMuted)
 }
 
 // computerGroup shows how other devices reach this PC.
-func (a *bridgeApp) computerGroup(c *ui.Context) {
-	groupHeader(c, "This Computer", nil)
+func (a *bridgeApp) computerGroup() {
+	groupHeader("This Computer", nil)
 	address := "Not connected to a network"
 	if ip := a.lanIP(); ip != "" {
 		address = fmt.Sprintf("%s:%d", ip, bridgenet.DefaultPort)
 	}
-	listGroupInset(c, settingInset,
-		func() { valueRow(c, "Name", a.host) },
-		func() { valueRow(c, "Address", address) })
-	groupFooter(c, "If a device can't find this PC automatically, add a printer by its address.", c.Theme().TextMuted)
+	listGroupInset(settingInset,
+		func() { valueRow("Name", a.host) },
+		func() { valueRow("Address", address) })
+	groupFooter("If a device can't find this PC automatically, add a printer by its address.", s.Palette.TextMuted)
 }
 
 // aboutGroup shows the version and where settings and the log are stored.
-// The log path is asked on every frame: the current file changes over time.
-func (a *bridgeApp) aboutGroup(c *ui.Context) {
-	groupHeader(c, "About", nil)
-	listGroupInset(c, settingInset,
-		func() { valueRow(c, "Version", version) },
-		func() { valueRow(c, "Settings file", a.store.Location()) },
-		func() { valueRow(c, "Log file", orDefault(a.logger().CurrentPath(), noLogFileText)) })
+// The log path is asked at each body remake: the current file changes over time.
+func (a *bridgeApp) aboutGroup() {
+	// The log file rotates under the page; remake it once a second
+	// while About is shown so the path follows.
+	scheduleWake(&a.aboutWakeCancel, time.Second, func() {
+		if a.tab == tabSettings && a.settingsSection == sectionAbout {
+			a.refresh()
+		}
+	})
+	groupHeader("About", nil)
+	listGroupInset(settingInset,
+		func() { valueRow("Version", version) },
+		func() { valueRow("Settings file", a.store.Location()) },
+		func() {
+			valueRow("Log file", orDefault(a.logger().CurrentPath(), noLogFileText))
+		})
 }

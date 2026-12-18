@@ -93,12 +93,14 @@ func (a *bridgeApp) autoUpdateCheckChanged() {
 func (a *bridgeApp) updateBetaChanged() {
 	if a.updateInstallBusy {
 		a.cfg.UpdateBeta = a.updateInstallBeta
+		a.refresh()
 		return
 	}
 	a.updateInstallFailed = false
 	a.persistSettings()
 	mygo.Updater.SetPrereleases(a.cfg.UpdateBeta)
 	a.updates().IncludeBetaChanged()
+	a.refresh()
 }
 
 func (a *bridgeApp) checkUpdatesNow(now time.Time) {
@@ -111,7 +113,8 @@ func (a *bridgeApp) checkUpdatesNow(now time.Time) {
 
 // openDownload opens the release page in the browser; a failure is logged
 // and told to the user.
-func (a *bridgeApp) openDownload(c *ui.Context, url string) {
+func (a *bridgeApp) openDownload(url string) {
+	c := ui.Current()
 	open := a.openURL
 	if open == nil {
 		open = shellOpenURL

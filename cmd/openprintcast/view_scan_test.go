@@ -43,7 +43,7 @@ func TestScanButtonAcknowledgesTheClickAtOnce(t *testing.T) {
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			app, scanner, held := scanViewApp(t)
-			tt := ui.NewTester(app.view, size[0], size[1])
+			tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 			idle := scanButtonInfo(t, tt, "Scan Again")
 			if err := tt.Click("Scan Again"); err != nil {
 				t.Fatal(err)
@@ -111,18 +111,18 @@ func TestScanResultAppearsOnlyAfterTheMinimumBusyTime(t *testing.T) {
 	if !tt.HasText("Brother HL") {
 		t.Fatal("the list did not update as soon as the scan had its answer")
 	}
-	tt.Advance(scanMinBusy - 10*time.Millisecond)
+	tt.Advance(scanMinBusy - 50*time.Millisecond) // Advance also runs a frame
 	if !scanButtonInfoBusy(tt) {
 		t.Fatal("the busy state ended before the minimum time")
 	}
-	tt.Advance(10 * time.Millisecond)
+	tt.Advance(50 * time.Millisecond)
 	if scanButtonInfoBusy(tt) || !tt.HasText("1 new printer added") {
 		t.Fatalf("no result after the minimum time; texts: %q", tt.Texts())
 	}
 	snapshot(t, tt, "scan-result")
 	tt.SetDark(true)
 	snapshot(t, tt, "scan-result-dark")
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "scan-result-dark-640")
 	tt.SetDark(false)
 	snapshot(t, tt, "scan-result-640")
@@ -162,7 +162,7 @@ func TestScanResultFadesButAFailureStays(t *testing.T) {
 	snapshot(t, tt, "scan-failed")
 	tt.SetDark(true)
 	snapshot(t, tt, "scan-failed-dark")
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "scan-failed-dark-640")
 }
 

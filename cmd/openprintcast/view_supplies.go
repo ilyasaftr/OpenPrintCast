@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -27,13 +28,13 @@ const (
 
 // supplyInkColors maps the standard colorant names to the colors users
 // know from their cartridges; a supply without one draws in the accent.
-var supplyInkColors = map[string]ui.Color{
-	"cyan":          ui.RGB(0, 174, 239),
-	"magenta":       ui.RGB(236, 0, 140),
-	"yellow":        ui.RGB(255, 200, 0),
-	"black":         ui.RGB(60, 60, 60),
-	"light-cyan":    ui.RGB(128, 214, 245),
-	"light-magenta": ui.RGB(245, 128, 197),
+var supplyInkColors = map[string]s.Color{
+	"cyan":          s.RGB(0, 174, 239),
+	"magenta":       s.RGB(236, 0, 140),
+	"yellow":        s.RGB(255, 200, 0),
+	"black":         s.RGB(60, 60, 60),
+	"light-cyan":    s.RGB(128, 214, 245),
+	"light-magenta": s.RGB(245, 128, 197),
 }
 
 // supplyStripNote is the ink strip of a printer row, or nil when the
@@ -41,7 +42,7 @@ var supplyInkColors = map[string]ui.Color{
 // claim anything, and receptacles stay out — the strip answers "how much
 // ink" at a glance, and the waste container's meaning is the opposite
 // direction, which a bar cannot tell without words.
-func (a *bridgeApp) supplyStripNote(c *ui.Context, p *core.PrinterInfo) func() {
+func (a *bridgeApp) supplyStripNote(p *core.PrinterInfo) func() {
 	reader, ok := a.backend.(deviceSupplyReader)
 	if !ok {
 		return nil
@@ -57,9 +58,9 @@ func (a *bridgeApp) supplyStripNote(c *ui.Context, p *core.PrinterInfo) func() {
 		return nil
 	}
 	return func() {
-		ui.Row(c).Gap(supplyStripGap).Margin(2, 0, 0, 0).Children(func() {
+		ui.Row().Style(s.Gap(supplyStripGap), s.Margin(2, 0, 0, 0)).Children(func() {
 			for _, supply := range inks {
-				supplyStripBar(c, supply)
+				supplyStripBar(supply)
 			}
 		})
 	}
@@ -67,7 +68,7 @@ func (a *bridgeApp) supplyStripNote(c *ui.Context, p *core.PrinterInfo) func() {
 
 // supplyStripBar is one cartridge's bar: the level filling its track in
 // the cartridge's color. Levels that are not a number draw an empty track.
-func supplyStripBar(c *ui.Context, supply core.Supply) {
+func supplyStripBar(supply core.Supply) {
 	label := supply.Label()
 	if label == "" {
 		label = string(supply.Kind)
@@ -79,9 +80,9 @@ func supplyStripBar(c *ui.Context, supply core.Supply) {
 	} else {
 		accessLabel = label + " unknown"
 	}
-	ui.Box(c.Key("supply-" + label)).Height(supplyStripBarHeight).Width(supplyStripBarWidth).
+	ui.Box().Key("supply-"+label).Style(s.Height(supplyStripBarHeight), s.Width(supplyStripBarWidth)).
 		Label(accessLabel).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-		track := c.Theme().TextMuted
+		track := s.Palette.TextMuted
 		track.A = supplyTrackAlpha
 		painter.Fill(r, track, supplyStripBarHeight/2)
 		if known && percent > 0 {
@@ -89,21 +90,21 @@ func supplyStripBar(c *ui.Context, supply core.Supply) {
 			if width > r.W {
 				width = r.W
 			}
-			painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, supplyStripColor(c, supply), supplyStripBarHeight/2)
+			painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, supplyStripColor(supply), supplyStripBarHeight/2)
 		}
 	})
 }
 
 // supplyStripColor picks the bar color: the cartridge color, the accent
 // for a supply without one.
-func supplyStripColor(c *ui.Context, supply core.Supply) ui.Color {
+func supplyStripColor(supply core.Supply) s.Color {
 	if supply.Receptacle {
-		return c.Theme().TextMuted
+		return s.Palette.TextMuted
 	}
 	if color, ok := supplyInkColors[supply.Color]; ok {
 		return color
 	}
-	return c.Theme().Accent
+	return s.Palette.Accent
 }
 
 // deviceFactsReader reads what the device says about itself, behind the
@@ -120,8 +121,8 @@ const supplyRowBarHeight = 6
 // supply's own color, with the percent in words — and the device facts
 // below, small. A printer that never answers says so in one line instead
 // of pretending anything.
-func (a *bridgeApp) sheetSupplies(c *ui.Context, p *core.PrinterInfo) {
-	t := c.Theme()
+func (a *bridgeApp) sheetSupplies(p *core.PrinterInfo) {
+	c := ui.Current()
 	var supplies []core.Supply
 	if reader, ok := a.backend.(deviceSupplyReader); ok {
 		supplies, _ = reader.SupplyLevels(p.WindowsName)
@@ -132,39 +133,39 @@ func (a *bridgeApp) sheetSupplies(c *ui.Context, p *core.PrinterInfo) {
 		facts = localizedDeviceFactsLine(c.Locale(), serial, firmware, totalPages, pagesKnown)
 	}
 	if len(supplies) == 0 {
-		captionText(c, "No readings yet. Levels appear here when the printer answers.", t.TextMuted)
+		captionText("No readings yet. Levels appear here when the printer answers.", s.Palette.TextMuted)
 		if facts != "" {
-			captionText(c, facts, t.TextMuted).Margin(controlGap, 0, 0, 0)
+			captionText(facts, s.Palette.TextMuted).Style(s.Margin(controlGap, 0, 0, 0))
 		}
 		return
 	}
-	ui.Column(c).Gap(controlGap).Children(func() {
+	ui.Column().Style(s.Gap(controlGap)).Children(func() {
 		for _, supply := range supplies {
-			supplyRow(c, supply)
+			supplyRow(supply)
 		}
 	})
 	if facts != "" {
-		captionText(c, facts, t.TextMuted).Margin(controlGap, 0, 0, 0)
+		captionText(facts, s.Palette.TextMuted).Style(s.Margin(controlGap, 0, 0, 0))
 	}
 }
 
 // supplyRow is one supply of the tab: its label and percent over a
 // full-width level bar in the supply's own color. Receptacles fill up
 // instead of emptying, which the percent text says.
-func supplyRow(c *ui.Context, supply core.Supply) {
-	t := c.Theme()
+func supplyRow(supply core.Supply) {
+	c := ui.Current()
 	label := supply.Label()
 	if label == "" {
 		label = string(supply.Kind)
 	}
 	percentText, percent := localizedSupplyLevelText(c.Locale(), supply)
-	ui.Column(c).Gap(2).Children(func() {
-		ui.Row(c).Children(func() {
-			captionText(c, label, t.Text).Grow(1).SingleLine()
-			captionText(c, percentText, t.TextMuted).SingleLine()
+	ui.Column().Style(s.Gap(2)).Children(func() {
+		ui.Row().Children(func() {
+			captionText(label, s.Palette.Text).Style(s.Grow(1), s.SingleLine(true))
+			captionText(percentText, s.Palette.TextMuted).Style(s.SingleLine(true))
 		})
-		ui.Box(c.Key("supply-row-" + label)).Height(supplyRowBarHeight).Grow(1).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			track := t.TextMuted
+		ui.Box().Key("supply-row-"+label).Style(s.Height(supplyRowBarHeight), s.Grow(1)).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			track := s.Palette.TextMuted
 			track.A = supplyTrackAlpha
 			painter.Fill(r, track, supplyRowBarHeight/2)
 			if percent > 0 {
@@ -172,7 +173,7 @@ func supplyRow(c *ui.Context, supply core.Supply) {
 				if width > r.W {
 					width = r.W
 				}
-				painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, supplyStripColor(c, supply), supplyRowBarHeight/2)
+				painter.Fill(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, supplyStripColor(supply), supplyRowBarHeight/2)
 			}
 		})
 	})

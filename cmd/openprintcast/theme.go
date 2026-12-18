@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -9,10 +10,10 @@ import (
 // own light values fall short: muted text reads 4.40:1 on a list row, warning
 // orange 2.90:1 and success green 3.00:1.
 var (
-	lightTextMuted = ui.Hex("#686870")
-	lightWarning   = ui.Hex("#b04f08")
-	lightDanger    = ui.Hex("#c62828")
-	lightSuccess   = ui.Hex("#15803d")
+	lightTextMuted = s.Hex("#686870")
+	lightWarning   = s.Hex("#b04f08")
+	lightDanger    = s.Hex("#c62828")
+	lightSuccess   = s.Hex("#15803d")
 )
 
 // Dark-theme fill accent. The toolkit paints primary buttons, checked
@@ -23,9 +24,9 @@ var (
 // keeps its contrast while hovered or pressed. The lighter stock accent
 // stays the color of text and icons on dark backgrounds (accentForeground).
 var (
-	darkFillAccent        = ui.Hex("#2a6af0")
-	darkFillAccentHover   = ui.Hex("#2563eb")
-	darkFillAccentPressed = ui.Hex("#1d4ed8")
+	darkFillAccent        = s.Hex("#2a6af0")
+	darkFillAccentHover   = s.Hex("#2563eb")
+	darkFillAccentPressed = s.Hex("#1d4ed8")
 )
 
 // accessibleTheme returns a copy of base whose colors meet AA contrast: the
@@ -39,7 +40,7 @@ func accessibleTheme(base *ui.Theme) *ui.Theme {
 		return &t
 	}
 	stock := ui.LightTheme()
-	darken := func(current *ui.Color, was, now ui.Color) {
+	darken := func(current *s.Color, was, now s.Color) {
 		if *current == was {
 			*current = now
 		}
@@ -70,7 +71,7 @@ func fillDarkAccent(t *ui.Theme) {
 // accentForeground is the accent for text, links and icons drawn on the
 // window or a list row, as opposed to Theme.Accent, which fills controls.
 // In the dark theme it is the stock accent the fill replaced.
-func accentForeground(t *ui.Theme) ui.Color {
+func accentForeground(t *ui.Theme) s.Color {
 	if t.Dark && t.Accent == darkFillAccent {
 		return ui.DarkTheme().Accent
 	}
@@ -83,13 +84,13 @@ func accentForeground(t *ui.Theme) ui.Color {
 // (#ef4444, 3.76:1 with white) is too light for text, so the badge takes a
 // deeper red there, keeping the theme's danger for symbols on dark rows.
 var (
-	darkBadgeDanger = ui.Hex("#dc2626")
-	badgeTextColor  = ui.Hex("#ffffff")
+	darkBadgeDanger = s.Hex("#dc2626")
+	badgeTextColor  = s.Hex("#ffffff")
 )
 
 // badgeColors is the fill and the text color of a count badge. A danger
 // color the desktop changed (a contrast setting) is kept as it is.
-func badgeColors(t *ui.Theme) (fill, text ui.Color) {
+func badgeColors(t *ui.Theme) (fill, text s.Color) {
 	fill = t.Danger
 	if t.Dark && fill == ui.DarkTheme().Danger {
 		fill = darkBadgeDanger

@@ -77,9 +77,9 @@ func TestViewPagesRender(t *testing.T) {
 	tt.SetDark(true)
 	snapshot(t, tt, "printers-list-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "printers-list-min")
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 
 	if err := tt.Click("Name and location for EPSON L3210 Series"); err != nil {
 		t.Fatal(err)
@@ -93,9 +93,9 @@ func TestViewPagesRender(t *testing.T) {
 	snapshot(t, tt, "printers-dark")
 	tt.SetDark(false)
 
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "printers-min")
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 
 	if err := tt.Click("Done"); err != nil {
 		t.Fatal(err)
@@ -112,9 +112,9 @@ func TestViewPagesRender(t *testing.T) {
 	tt.SetDark(true)
 	snapshot(t, tt, "jobs-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "jobs-min")
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestViewPagesRender(t *testing.T) {
 	tt.SetDark(true)
 	snapshot(t, tt, "settings-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "settings-min")
 }
 

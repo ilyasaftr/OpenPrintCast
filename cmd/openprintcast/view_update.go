@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,70 +38,75 @@ const (
 
 // updatesGroup holds the Software update row and the two switches. The
 // switches save on change; the row follows the update service.
-func (a *bridgeApp) updatesGroup(c *ui.Context) {
-	a.updateTick(c)
+func (a *bridgeApp) updatesGroup() {
+	c := ui.Current()
+	a.updateTick()
 	status := a.updates().Status()
-	groupHeader(c, updatesGroupTitle, nil)
-	listGroupInset(c, settingInset,
-		func() { a.softwareUpdateRow(c, status) },
+	groupHeader(updatesGroupTitle, nil)
+	listGroupInset(settingInset,
+		func() { a.softwareUpdateRow(status) },
 		func() {
-			settingRow(c, autoUpdateLabel, autoUpdateDetail, func() {
-				if ui.Switch(c, &a.cfg.AutoUpdateCheck).Label(localize(c.Locale(), autoUpdateLabel)).Changed() {
+			settingRow(autoUpdateLabel, autoUpdateDetail, func() {
+				boolSwitch(&a.cfg.AutoUpdateCheck, localize(c.Locale(), autoUpdateLabel), func() {
 					a.autoUpdateCheckChanged()
-				}
+				})
 			})
 		},
 		func() {
-			settingRow(c, includeBetaLabel, includeBetaDetail, func() {
-				if ui.Switch(c, &a.cfg.UpdateBeta).Label(localize(c.Locale(), includeBetaLabel)).Changed() {
+			settingRow(includeBetaLabel, includeBetaDetail, func() {
+				boolSwitch(&a.cfg.UpdateBeta, localize(c.Locale(), includeBetaLabel), func() {
 					a.updateBetaChanged()
-				}
+				})
 			})
 		})
-	groupFooter(c, updatesFooter, c.Theme().TextMuted)
+	groupFooter(updatesFooter, s.Palette.TextMuted)
 }
 
-// updateTick moves the update state to this frame's time, tells screen
-// readers about a change, and schedules the frame that reveals a held-back
+// updateTick moves the update state to now, tells screen
+// readers about a change, and schedules the wake that reveals a held-back
 // result or redraws the relative time.
-func (a *bridgeApp) updateTick(c *ui.Context) {
+func (a *bridgeApp) updateTick() {
+	c := ui.Current()
 	tick := a.updates().Tick(c.Now())
 	if tick.Announcement != "" {
 		c.Announce(localizedUpdateText(c.Locale(), tick.Announcement))
 	}
 	if tick.Wake > 0 {
-		c.After(tick.Wake)
+		scheduleWake(&a.updateWakeCancel, tick.Wake, func() {
+			a.updateTick()
+			a.refresh()
+		})
 	}
 }
 
 // softwareUpdateRow is the row that says whether an update exists, with the
 // running version beneath and the way to act at the trailing edge.
-func (a *bridgeApp) softwareUpdateRow(c *ui.Context, status updateStatus) {
-	settingRowDetails(c, softwareUpdateTitle,
-		func() { a.updateDetails(c, status) },
-		func() { a.updateControls(c, status) })
+func (a *bridgeApp) softwareUpdateRow(status updateStatus) {
+	settingRowDetails(softwareUpdateTitle,
+		func() { a.updateDetails(status) },
+		func() { a.updateControls(status) })
 }
 
 // updateDetails is the two lines under the row title: the status sentence
 // (with an alert symbol for a failure, so it is not told by color alone)
 // and the version that is running.
-func (a *bridgeApp) updateDetails(c *ui.Context, status updateStatus) {
-	t := c.Theme()
-	color := t.TextMuted
+func (a *bridgeApp) updateDetails(status updateStatus) {
+	c := ui.Current()
+	color := s.Palette.TextMuted
 	if status.Phase == updateFailed || a.updateInstallFailed {
-		color = t.Danger
+		color = s.Palette.Danger
 	}
-	text := localizedUpdateText(c.Locale(), updateStatusLine(status, a.currentTime(), newCLDRDates(c.Locale(), c.Region())))
+	text := localizedUpdateText(c.Locale(), updateStatusLine(status, a.currentTime(), newCLDRDates(c.Locale(), c.Region().Peek())))
 	if a.updateInstallFailed {
 		text = localize(c.Locale(), "Failed")
 	}
-	ui.Row(c).Gap(statusCellGap).Children(func() {
+	ui.Row().Style(s.Gap(statusCellGap)).Children(func() {
 		if status.Phase == updateFailed || a.updateInstallFailed {
-			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(color).Shrink(0)
+			ui.Icon(alertIcon).Style(s.FontSize(captionFontSize), s.TextColor(color), s.NoShrink(true))
 		}
-		translatedText(c, text).TextColor(color).Shrink(1).MinWidth(0)
+		translatedText(text).Style(s.TextColor(color), s.Shrink(1), s.MinWidth(0))
 	})
-	captionText(c, localizeFormat(c.Locale(), currentVersionFormat, version), t.TextMuted).SingleLine()
+	captionText(localizeFormat(c.Locale(), currentVersionFormat, version), s.Palette.TextMuted).Style(s.SingleLine(true))
 }
 
 // updateStatusLine is the status sentence, followed by when the last check
@@ -121,56 +127,57 @@ func updateStatusLine(status updateStatus, now time.Time, f relativeFormatter) s
 
 // updateControls are the buttons of the row: Skip This Version and the
 // install/download action while an update with a link is on offer, else Check Now.
-func (a *bridgeApp) updateControls(c *ui.Context, status updateStatus) {
+func (a *bridgeApp) updateControls(status updateStatus) {
 	if a.updateInstallBusy && a.myGoUpdaterEnabled {
-		a.downloadButton(c, status)
+		a.downloadButton(status)
 		return
 	}
 	if status.HasUpdate() && !status.Skipped && !a.updateInstallBusy {
-		a.skipButton(c)
+		a.skipButton()
 	}
 	if status.CanDownload() {
-		a.downloadButton(c, status)
+		a.downloadButton(status)
 		return
 	}
-	a.checkNowButton(c, status)
+	a.checkNowButton(status)
 }
 
 // downloadButton installs signed MyGo updates in release builds; other
 // builds keep the release-page fallback.
-func (a *bridgeApp) downloadButton(c *ui.Context, status updateStatus) {
+func (a *bridgeApp) downloadButton(status updateStatus) {
+	c := ui.Current()
 	var button ui.Element
 	if a.myGoUpdaterEnabled {
-		button = ui.PrimaryButton(c, "").Busy(a.updateInstallBusy).AccessDisabled(a.updateInstallBusy).Children(func() {
-			ui.Row(c).Gap(statusCellGap).Children(func() {
+		button = ui.PrimaryButton("").Busy(a.updateInstallBusy).AccessDisabled(a.updateInstallBusy).Children(func() {
+			ui.Row().Style(s.Gap(statusCellGap)).Children(func() {
 				if a.updateInstallBusy {
-					ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(localize(c.Locale(), checkNowBusyName))
+					ui.Spinner().Style(s.Width(scanIconSize), s.Height(scanIconSize)).Label(localize(c.Locale(), checkNowBusyName))
 				}
-				translatedText(c, downloadLabel).SingleLine()
+				translatedText(downloadLabel).Style(s.SingleLine(true))
 			})
 		})
 	} else {
-		button = ui.PrimaryButton(c, localize(c.Locale(), downloadLabel)).Tooltip(localize(c.Locale(), downloadTip))
+		button = ui.PrimaryButton(localize(c.Locale(), downloadLabel)).Tooltip(localize(c.Locale(), downloadTip))
 	}
-	if button.Clicked() {
+	button.OnClick(func() {
 		if a.myGoUpdaterEnabled {
 			a.startUpdateInstall()
 		} else {
-			a.openDownload(c, status.Release.URL)
+			a.openDownload(status.Release.URL)
 		}
-	}
+	})
 }
 
 // skipButton is the borderless button that stops offering this version.
-func (a *bridgeApp) skipButton(c *ui.Context) {
-	clicked := false
-	ui.Toolbar(c, func() {
-		clicked = ui.Button(c, localize(c.Locale(), skipLabel)).Tooltip(localize(c.Locale(), skipTip)).Clicked()
-	}).Shrink(0)
-	if clicked {
-		a.updateInstallFailed = false
-		a.updates().Skip()
-	}
+func (a *bridgeApp) skipButton() {
+	c := ui.Current()
+	ui.Toolbar(func() {
+		ui.Button(localize(c.Locale(), skipLabel)).Tooltip(localize(c.Locale(), skipTip)).OnClick(func() {
+			a.updateInstallFailed = false
+			a.updates().Skip()
+			a.refresh()
+		})
+	}).Style(s.NoShrink(true))
 }
 
 // checkNowButton is the Check Now button. It reacts at once to a click:
@@ -179,7 +186,8 @@ func (a *bridgeApp) skipButton(c *ui.Context) {
 // keyboard focus where it was), and ignores further clicks. Where the build
 // cannot check it stays reachable, unavailable, with the reason as its
 // tooltip and so as its accessible description.
-func (a *bridgeApp) checkNowButton(c *ui.Context, status updateStatus) {
+func (a *bridgeApp) checkNowButton(status updateStatus) {
+	c := ui.Current()
 	busy, reason := status.Busy(), status.Unavailable()
 	label, name, tip := checkNowLabel, checkNowLabel, checkNowTip
 	switch {
@@ -189,13 +197,16 @@ func (a *bridgeApp) checkNowButton(c *ui.Context, status updateStatus) {
 		tip = reason
 	}
 	label, name, tip = localize(c.Locale(), label), localize(c.Locale(), name), localize(c.Locale(), tip)
-	button := ui.Button(c, "").Label(name).Tooltip(tip).Width(checkNowWidth).Busy(busy).AccessDisabled(busy || reason != "").Children(func() {
+	button := ui.Button("").Label(name).Tooltip(tip).Style(s.Width(checkNowWidth)).Busy(busy).AccessDisabled(busy || reason != "").Children(func() {
 		if busy {
-			ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(name)
+			ui.Spinner().Style(s.Width(scanIconSize), s.Height(scanIconSize)).Label(name)
 		}
-		translatedText(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy || reason != ""))
+		translatedText(label).Style(s.SingleLine(true), s.TextColor(scanLabelColor(currentTheme(), busy || reason != "")))
 	})
-	if button.Clicked() && status.Checkable() && !a.updateInstallBusy {
-		a.checkUpdatesNow(c.Now())
-	}
+	button.OnClick(func() {
+		if status.Checkable() && !a.updateInstallBusy {
+			a.checkUpdatesNow(c.Now())
+			a.refresh()
+		}
+	})
 }

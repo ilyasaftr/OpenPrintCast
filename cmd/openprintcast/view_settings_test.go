@@ -18,7 +18,7 @@ func TestSettingsSwitchesPersist(t *testing.T) {
 		if !ok {
 			t.Fatalf("switch %q missing", name)
 		}
-		tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	}
 	saved, err := core.LoadConfig(app.store.Location())
 	if err != nil || !saved.ReversePageOrder || !saved.AutoRotateToFit {
@@ -31,11 +31,11 @@ func TestQualityFieldStepsTypesAndRejectsOutOfRange(t *testing.T) {
 	app.tab = 2
 	app.settingsSection = sectionPrinting
 	tt := ui.NewTester(app.view, 860, 620)
-	spin, ok := tt.Access("Maximum quality in DPI")
+	spin, ok := tt.AccessNamed("Maximum quality in DPI")
 	if !ok {
 		t.Fatal("quality field missing")
 	}
-	tt.ClickAt(spin.Bounds.X+12, spin.Bounds.Y+spin.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: spin.Bounds.X + 12, Y: spin.Bounds.Y + spin.Bounds.H/2})
 	tt.Key(0, ui.KeyUp)
 	if app.maxRenderDPI != 310 {
 		t.Fatalf("Up arrow: %d DPI, want 310", app.maxRenderDPI)
@@ -74,7 +74,7 @@ func TestNotifySwitchTogglesPersistsAndUpdatesAnnouncer(t *testing.T) {
 	if !app.cfg.NotifyOnFailure {
 		t.Fatal("notifications should default to on")
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	if app.cfg.NotifyOnFailure {
 		t.Fatal("switch did not turn the setting off")
 	}
@@ -87,7 +87,7 @@ func TestNotifySwitchTogglesPersistsAndUpdatesAnnouncer(t *testing.T) {
 		t.Fatal("announcer still enabled after switching off")
 	}
 	snapshot(t, tt, "settings-notifications")
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	app.announcer.OnJob(failed)
 	if len(notifier.got()) != 1 {
 		t.Fatal("announcer not re-enabled by the switch")
@@ -123,12 +123,12 @@ func TestReadSupplyLevelsSwitchIsOnByDefaultAndAppliesLive(t *testing.T) {
 	snapshot(t, tt, "settings-supply-levels")
 	tt.SetDark(true)
 	snapshot(t, tt, "settings-supply-levels-dark")
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "settings-supply-levels-min-dark")
 	tt.SetDark(false)
 	snapshot(t, tt, "settings-supply-levels-min")
-	tt.SetSize(860, 620)
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.Resize(860, 620)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	if app.cfg.ReadSupplyLevels || len(backend.calls) != 1 || backend.calls[0] {
 		t.Fatalf("switching off: setting=%v, backend calls=%v", app.cfg.ReadSupplyLevels, backend.calls)
 	}
@@ -136,7 +136,7 @@ func TestReadSupplyLevelsSwitchIsOnByDefaultAndAppliesLive(t *testing.T) {
 	if err != nil || saved.ReadSupplyLevels {
 		t.Fatalf("an explicit off was not persisted: %+v, %v", saved, err)
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	if !app.cfg.ReadSupplyLevels || len(backend.calls) != 2 || !backend.calls[1] {
 		t.Fatalf("switching on: setting=%v, backend calls=%v", app.cfg.ReadSupplyLevels, backend.calls)
 	}

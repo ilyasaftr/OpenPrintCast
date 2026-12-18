@@ -116,7 +116,7 @@ func TestSettingsSwitchAnimatesOnToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("switch not found in the access tree")
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	if n := movementAfter(tt); n == 0 {
 		t.Error("the knob did not move after the switch was toggled")
 	}
@@ -146,7 +146,7 @@ func TestSettingsContentCentersWhenWide(t *testing.T) {
 	if r.X < 500 {
 		t.Errorf("wide window: settings content starts at x %.0f, not centered in the pane", r.X)
 	}
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 	settleView(tt)
 	r, ok = tt.Find("Start with Windows")
 	if !ok {

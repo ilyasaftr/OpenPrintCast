@@ -49,14 +49,14 @@ func TestPrinterRowsShowTheirStatus(t *testing.T) {
 			t.Errorf("status %q missing; texts: %q", want, tt.Texts())
 		}
 	}
-	if a, ok := tt.Access("Status of " + epson + ": Paper out"); !ok || a.Description == "" {
+	if a, ok := tt.AccessNamed("Status of " + epson + ": Paper out"); !ok || a.Description == "" {
 		t.Errorf("status has no accessible label with a tooltip: %+v, %t", a, ok)
 	}
 	snapshot(t, tt, "printers-status")
 	tt.SetDark(true)
 	snapshot(t, tt, "printers-status-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "printers-status-min")
 }
 
@@ -96,7 +96,7 @@ func TestPrinterStatusKeepsControlsOnOneEdge(t *testing.T) {
 			for i, cond := range states {
 				app := newTestApp(t)
 				withStatuses(app, map[string]printerCondition{epson: cond, pdf: states[(i+1)%len(states)]})
-				tt := ui.NewTester(app.view, size[0], size[1])
+				tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 				for _, name := range []string{epson, pdf} {
 					sw, ok := tt.Find("Share " + name)
 					info, ok2 := tt.Find("Name and location for " + name)
@@ -125,7 +125,7 @@ func TestCompactWindowShowsStatusSymbolWithAccessibleLabel(t *testing.T) {
 	if countTexts(tt, "Offline") != 0 || countTexts(tt, "Ready") != 0 {
 		t.Fatalf("compact window should show the symbol only; texts: %q", tt.Texts())
 	}
-	a, ok := tt.Access("Status of " + epson + ": Offline")
+	a, ok := tt.AccessNamed("Status of " + epson + ": Offline")
 	if !ok || a.Bounds.W <= 0 || a.Description != "Offline. Check that the printer is turned on, connected and has paper and toner." {
 		t.Fatalf("symbol lacks an accessible label or tooltip: %+v, %t", a, ok)
 	}

@@ -38,7 +38,7 @@ env:
   # Pinned tool versions, each published at least 7 days before it was chosen
   # (project policy, see .github/dependabot.yml). Change them here only.
   STATICCHECK_VERSION: "v0.8.2" # published 2026-10-12
-  GOVULNCHECK_VERSION: "v1.9.0" # published 2026-10-11
+  GOVULNCHECK_VERSION: "v1.11.0" # published 2026-12-10
 
 # The jobs share no state, so they all start at once: the slowest one (the
 # tests) sets the total time.

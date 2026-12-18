@@ -20,13 +20,13 @@ const (
 
 // noticeQueue holds toasts raised where there is no ui.Context, such as a
 // failed save. Only the UI thread may use it: the view shows what is
-// queued on its next frame, and code on other goroutines posts from
+// queued on its next remake, and code on other goroutines posts from
 // inside mygo.RunOnMain.
 type noticeQueue struct {
 	pending []ui.Toast
 }
 
-// Post queues a toast for the next frame.
+// Post queues a toast for the next body remake.
 func (q *noticeQueue) Post(t ui.Toast) { q.pending = append(q.pending, t) }
 
 // PostError queues an error toast, which shows for errorNoticeTimeout. The
@@ -42,8 +42,9 @@ func (q *noticeQueue) Drain() []ui.Toast {
 	return out
 }
 
-// showNotices shows the queued toasts; the view calls it once per frame.
-func (a *bridgeApp) showNotices(c *ui.Context) {
+// showNotices shows the queued toasts; the view calls it at each body remake.
+func (a *bridgeApp) showNotices() {
+	c := ui.Current()
 	for _, t := range a.notices.Drain() {
 		t.Title = localize(c.Locale(), t.Title)
 		if t.Description != "" {

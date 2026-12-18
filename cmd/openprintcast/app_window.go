@@ -20,8 +20,8 @@ const (
 	windowMinHeight = 460
 )
 
-// newWindow creates the main window; the content closure reads live state
-// on every frame, so no refresh plumbing is needed beyond Invalidate.
+// newWindow creates the main window; its content remakes itself from live
+// state whenever refresh bumps the revision.
 func (a *bridgeApp) newWindow() *mygo.Window {
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:     appTitle,
@@ -45,7 +45,7 @@ func (a *bridgeApp) show() {
 	if a.win == nil || a.win.IsDestroyed() {
 		a.win = a.newWindow()
 	}
-	a.network().state.SetVisible(true)
+	a.setWindowVisible(true)
 	a.win.Show()
 }
 
@@ -59,9 +59,8 @@ func (a *bridgeApp) showSettings() { a.showTab(tabSettings) }
 
 // showTab brings the window up on tab.
 func (a *bridgeApp) showTab(tab int) {
-	a.tab = tab
+	a.setTab(tab)
 	a.bringForward()
-	a.invalidateWindow()
 }
 
 // bringForward shows the window: the injected function in tests (a window
@@ -74,12 +73,11 @@ func (a *bridgeApp) bringForward() {
 	a.show()
 }
 
-// invalidateWindow asks the window, when it still exists, to redraw.
-func (a *bridgeApp) invalidateWindow() {
-	if a.win != nil && !a.win.IsDestroyed() {
-		a.win.Invalidate()
-	}
-}
+// invalidateWindow remakes the window body from current state and asks
+// the window, when it still exists, to redraw. Before MyGo 1.0 the view
+// rebuilt itself every frame and this only scheduled a frame; now the
+// revision bump is what makes changed state show.
+func (a *bridgeApp) invalidateWindow() { a.refresh() }
 
 // invalidateFromBackground redraws from a non-UI goroutine: it hops to the
 // main thread first, because the window handle is UI-owned state.
@@ -150,4 +148,11 @@ func (a *bridgeApp) run() error {
 
 	a.registerAppHandlers(cancel)
 	return mygo.App.Run()
+}
+
+// setWindowVisible records window visibility and remakes the body, so a
+// check that became due while hidden starts when the window returns.
+func (a *bridgeApp) setWindowVisible(visible bool) {
+	a.network().state.SetVisible(visible)
+	a.refresh()
 }

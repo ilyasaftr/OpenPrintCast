@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/assets"
@@ -34,17 +35,17 @@ var (
 // Apple system colors for the icon tiles, as in System Settings rows: a
 // white glyph on a rounded colored square.
 var (
-	tileGray   = ui.RGB(142, 142, 147)
-	tileOrange = ui.RGB(255, 159, 10)
+	tileGray   = style.RGB(142, 142, 147)
+	tileOrange = style.RGB(255, 159, 10)
 )
 
 const tileSize = 30
 
-func iconTile(c *ui.Context, icon *ui.SVG, bg ui.Color) { iconTileSized(c, icon, bg, tileSize) }
+func iconTile(icon *ui.SVG, bg style.Color) { iconTileSized(icon, bg, tileSize) }
 
-func iconTileSized(c *ui.Context, icon *ui.SVG, bg ui.Color, size float32) {
-	ui.Box(c).Size(size, size).Shrink(0).Radius(size / 4).Background(bg).Center().Children(func() {
-		ui.Icon(c, icon).FontSize(size * 0.6).TextColor(ui.RGB(255, 255, 255))
+func iconTileSized(icon *ui.SVG, bg style.Color, size float32) {
+	ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(size/4), style.Background(bg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Icon(icon).Style(style.FontSize(size*0.6), style.TextColor(style.RGB(255, 255, 255)))
 	})
 }
 

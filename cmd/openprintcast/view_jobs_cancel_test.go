@@ -48,18 +48,18 @@ func newJobsApp(t *testing.T, canceler jobCanceler) (*bridgeApp, core.JobEntry) 
 func TestCancelButtonOnlyForInFlightJobs(t *testing.T) {
 	app, _ := newJobsApp(t, &fakeCanceler{})
 	tt := ui.NewTester(app.view, 860, 620)
-	if _, ok := tt.Access("Cancel job report.pdf"); !ok {
+	if _, ok := tt.AccessNamed("Cancel job report.pdf"); !ok {
 		t.Fatalf("in-flight job has no Cancel button; texts: %q", tt.Texts())
 	}
 	for _, doc := range []string{"invoice.pdf", "broken.pdf"} {
-		if _, ok := tt.Access("Cancel job " + doc); ok {
+		if _, ok := tt.AccessNamed("Cancel job " + doc); ok {
 			t.Errorf("finished job %s offers Cancel", doc)
 		}
 	}
 	pending := core.NewJobEntry("printer-epson", "Agung", "queued.pdf", 1)
 	app.shared.Jobs.Push(pending)
 	tt = ui.NewTester(app.view, 860, 620)
-	if _, ok := tt.Access("Cancel job queued.pdf"); !ok {
+	if _, ok := tt.AccessNamed("Cancel job queued.pdf"); !ok {
 		t.Error("pending job has no Cancel button")
 	}
 }
@@ -126,7 +126,7 @@ func TestDetailsColumnOnlyInWideWindow(t *testing.T) {
 func TestFailedJobShowsReasonAsTooltip(t *testing.T) {
 	app, _ := newJobsApp(t, &fakeCanceler{})
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
-		tt := ui.NewTester(app.view, size[0], size[1])
+		tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 		if countTexts(tt, "Failed") == 0 {
 			t.Fatalf("%dx%d: label should stay Failed; texts: %q", size[0], size[1], tt.Texts())
 		}
@@ -143,7 +143,7 @@ func TestFailedJobShowsReasonAsTooltip(t *testing.T) {
 func TestInFlightStatusAndCancelStayInsideCompactWindow(t *testing.T) {
 	app, _ := newJobsApp(t, &fakeCanceler{})
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
-		tt := ui.NewTester(app.view, size[0], size[1])
+		tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 		for _, label := range []string{"Status", "Printing", "Cancel job report.pdf"} {
 			r, ok := tt.Find(label)
 			if !ok || r.X < 0 || r.W <= 0 || r.X+r.W > float32(size[0]) {
