@@ -109,7 +109,15 @@
           "name": "Is it private and secure?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Print jobs go straight from your device to your PC — no account, no cloud. Connections aren’t encrypted, so use a network you trust. The only outside contact is an optional update check to GitHub, which you can turn off in Settings."
+            "text": "Print jobs go straight from your device to your PC — no account, no cloud. Connections aren’t encrypted, so use a network you trust. The only outside contact is update checks and signed update downloads from GitHub, which you can turn off in Settings."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do updates work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The installed app checks GitHub Releases for new versions. Choose Download and it verifies the update signature, installs, and restarts; an installation in Program Files asks for administrator approval. Automatic checks can be turned off in Settings. The standalone .exe does not update itself, download the new one from Releases. Builds from before in-app updates need one manual update to a current installer first."
           }
         }
       ]
@@ -278,7 +286,11 @@
         </details>
         <details data-anim>
           <summary>Is it private and secure?</summary>
-          <p>Print jobs go straight from your device to your PC — no account, no cloud. Connections aren’t encrypted, so use a network you trust. The only outside contact is an optional update check to GitHub, which you can turn off in Settings.</p>
+          <p>Print jobs go straight from your device to your PC — no account, no cloud. Connections aren’t encrypted, so use a network you trust. The only outside contact is update checks and signed update downloads from GitHub, which you can turn off in Settings.</p>
+        </details>
+        <details data-anim>
+          <summary>How do updates work?</summary>
+          <p>The installed app checks GitHub Releases for new versions. Choose <strong>Download</strong> and it verifies the update signature, installs, and restarts; an installation in Program Files asks for administrator approval. Automatic checks can be turned off in Settings. The standalone .exe does not update itself, download the new one from Releases. Builds from before in-app updates need one manual update to a current installer first.</p>
         </details>
       </div>
     </section>
