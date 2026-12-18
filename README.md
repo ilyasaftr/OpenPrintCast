@@ -40,7 +40,8 @@ there is nothing to install on the device.
 ## Install
 
 Download from [Releases](../../releases) and pick `amd64` (Intel, AMD) or
-`arm64` (ARM, for example Snapdragon).
+`arm64` (ARM, for example Snapdragon). What changed in each version is in
+[CHANGELOG.md](CHANGELOG.md).
 
 | File | Description |
 | --- | --- |

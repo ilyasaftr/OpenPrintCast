@@ -93,16 +93,35 @@ jobs:
             echo "Draft release $TAG already exists; refreshing its files."
             exit 0
           fi
+          # The "What's new" section comes from CHANGELOG.md: the section
+          # headed "## [$VERSION] - <date>", up to the next version heading.
+          # Fail here, before any build starts, if it is missing or empty so
+          # a release never ships without notes. Rename the Unreleased
+          # section to the version and date before tagging.
+          awk -v heading="## [$VERSION]" '
+            substr($0, 1, length(heading)) == heading { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > whats-new.md
+          if ! grep -q '[^[:space:]]' whats-new.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section with content; add the release notes there before tagging."
+            exit 1
+          fi
           {
             if [[ $VERSION == *-beta* ]]; then
               echo "Test build: Windows printer and mobile-device interoperability have not yet been verified. IPP Everywhere support is incomplete."
               echo
             fi
+            echo "## What's new"
+            cat whats-new.md
+            echo
             echo "**Downloads** (amd64 is for Intel and AMD processors, arm64 for ARM processors)"
             echo "- \`OpenPrintCast-Setup-$VERSION-<arch>.exe\`: installer. Installs for all users (needs administrator rights) and can add the optional Windows Firewall rules."
             echo "- \`OpenPrintCast-<arch>.exe\`: standalone program. No installation; runs from any folder."
             echo "- Signed MyGo update archives and manifests let updater-enabled builds download, verify, install, and restart from the app. Program Files installs ask for administrator approval."
             echo "- \`SHA256SUMS.txt\`: SHA-256 checksums of the executables, signed archives, and manifests."
+            echo
+            echo "Requires Windows 10 or 11. To verify a download, run \`Get-FileHash <file> -Algorithm SHA256\` in PowerShell and compare it with \`SHA256SUMS.txt\`."
           } > notes.md
           flags=(--draft --verify-tag --title "$TAG" --notes-file notes.md --generate-notes)
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
