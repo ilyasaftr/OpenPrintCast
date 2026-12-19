@@ -22,9 +22,6 @@ const (
 	serviceRunArg = "run"
 )
 
-// errServiceUnsupported is returned by the service controller off Windows.
-var errServiceUnsupported = errors.New("Windows service mode is only available on Windows")
-
 // serviceSpec is the pure, testable description of the service to
 // install; the Windows controller translates it to svc/mgr calls.
 type serviceSpec struct {

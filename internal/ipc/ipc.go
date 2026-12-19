@@ -24,6 +24,30 @@ import (
 // connection into a stream of Event lines after its response.
 const ProtocolVersion = 1
 
+// maxLineBytes bounds one newline-delimited message in either
+// direction. Requests carry printer entries and job lists, responses
+// carry the full status snapshot; both are far below this. The cap
+// stops a local client (or a squatted pipe server) from making the
+// other side buffer an unbounded line.
+const maxLineBytes = 16 << 20
+
+// readLine reads one newline-terminated line, refusing lines longer
+// than maxLineBytes instead of buffering without limit.
+func readLine(reader *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		line = append(line, chunk...)
+		if len(line) > maxLineBytes {
+			return nil, fmt.Errorf("ipc message exceeds %d bytes", maxLineBytes)
+		}
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		return line, err
+	}
+}
+
 // Request is one call from a client.
 type Request struct {
 	Version int             `json:"v"`
@@ -226,7 +250,7 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	encoder := json.NewEncoder(conn)
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := readLine(reader)
 		if err != nil {
 			return
 		}
@@ -341,7 +365,7 @@ func (c *Client) Call(method string, params, out any) error {
 	if err := json.NewEncoder(c.conn).Encode(req); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	line, err := c.reader.ReadBytes('\n')
+	line, err := readLine(c.reader)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
@@ -387,7 +411,7 @@ func SubscribeEvents(ctx context.Context, fn func(Event)) error {
 		client.Close()
 	}()
 	for {
-		line, err := client.reader.ReadBytes('\n')
+		line, err := readLine(client.reader)
 		if err != nil {
 			return err
 		}

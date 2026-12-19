@@ -185,7 +185,7 @@ func serviceInstalled() bool {
 func stopServiceForUpdate() (bool, error) {
 	controller := updateServiceController()
 	state, err := controller.Status()
-	if err != nil || !state.Installed || !state.Running {
+	if err != nil || !state.Installed || state.State == "stopped" {
 		return false, nil
 	}
 	if err := controller.Stop(); err != nil {
@@ -194,29 +194,18 @@ func stopServiceForUpdate() (bool, error) {
 	return true, nil
 }
 
-// restartServiceAfterUpdate reinstalls the service on the (possibly
-// new) binary, keeping its config and logs, and starts it again when
-// it was running before the update. It is a no-op without a service.
+// restartServiceAfterUpdate starts the service again when it was
+// running before the update. The registration is left alone: the
+// binary path does not change across an in-place update, and
+// reinstalling would reset a service the user had set to manual or
+// disabled back to delayed auto-start, and could leave no service at
+// all if the reinstall failed. A service that was stopped stays
+// stopped and picks up the new binary when it next starts.
 func restartServiceAfterUpdate(wasRunning bool) error {
-	controller := updateServiceController()
-	state, err := controller.Status()
-	if err != nil || !state.Installed {
+	if !wasRunning {
 		return nil
 	}
-	if err := controller.Uninstall(); err != nil {
-		return err
-	}
-	exe, err := serviceExePath()
-	if err != nil {
-		return err
-	}
-	if err := controller.Install(buildServiceSpec(exe)); err != nil {
-		return err
-	}
-	if wasRunning {
-		return controller.Start()
-	}
-	return nil
+	return updateServiceController().Start()
 }
 
 func runElevatedMyGoUpdateProcess(ctx context.Context, includePrereleases bool) (uint32, error) {

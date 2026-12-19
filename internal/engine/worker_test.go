@@ -155,3 +155,15 @@ func TestWorkerSpoolerPassesSettingsAndOptions(t *testing.T) {
 		t.Fatal("render settings were not read for the job")
 	}
 }
+
+func TestTailBufferKeepsOnlyTail(t *testing.T) {
+	b := &tailBuffer{limit: 8}
+	for _, chunk := range []string{"0123", "4567", "89ab", "cdef"} {
+		if _, err := b.Write([]byte(chunk)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := b.String(); got != "89abcdef" {
+		t.Fatalf("tail = %q, want %q", got, "89abcdef")
+	}
+}

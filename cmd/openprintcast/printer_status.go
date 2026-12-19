@@ -9,9 +9,6 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
 )
 
-// statusPollInterval is how often the spooler is asked about each printer.
-const statusPollInterval = 5 * time.Second
-
 // printerCondition is what the spooler last reported about one printer:
 // its coarse state and, when the backend offers them, IPP reason keywords.
 type printerCondition struct {

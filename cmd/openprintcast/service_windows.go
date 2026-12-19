@@ -53,33 +53,55 @@ func (windowsServiceController) Install(spec serviceSpec) error {
 	}
 	defer s.Close()
 
+	// Any failure after creation deletes the half-installed service,
+	// so a retry is not blocked by "already installed".
+	rollback := func(err error) error {
+		_ = s.Delete()
+		return err
+	}
 	actions := make([]mgr.RecoveryAction, 0, len(spec.RecoveryDelays))
 	for _, delay := range spec.RecoveryDelays {
 		d, err := time.ParseDuration(delay)
 		if err != nil {
-			return fmt.Errorf("recovery delay %q: %w", delay, err)
+			return rollback(fmt.Errorf("recovery delay %q: %w", delay, err))
 		}
 		actions = append(actions, mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: d})
 	}
 	// Reset the failure count after a day of healthy running.
 	if err := s.SetRecoveryActions(actions, 24*60*60); err != nil {
-		return fmt.Errorf("set recovery actions: %w", err)
+		return rollback(fmt.Errorf("set recovery actions: %w", err))
 	}
-	return grantServiceDataAccess()
+	if err := grantServiceDataAccess(); err != nil {
+		return rollback(err)
+	}
+	return nil
 }
 
-// grantServiceDataAccess creates %ProgramData%\OpenPrintCast and grants
-// the virtual service account modify access, inheritable by the files
-// the service creates (config, logs, job history).
+// grantServiceDataAccess creates %ProgramData%\OpenPrintCast and locks
+// it down: owned by Administrators, no inherited entries, full access
+// for SYSTEM and Administrators, modify for the virtual service
+// account, read for other local users (the tray's Open Log). Without
+// this, ProgramData's default ACL lets any local user pre-create the
+// directory or the config file and keep write access to settings the
+// service then trusts, including the Print to Folder destination.
 func grantServiceDataAccess() error {
 	dir := serviceDataDir()
 	if err := os.MkdirAll(dir, configDirMode); err != nil {
 		return fmt.Errorf("create service data dir: %w", err)
 	}
-	grant := fmt.Sprintf("%s:(OI)(CI)M", serviceAccount)
-	out, err := exec.Command("icacls", dir, "/grant", grant, "/T", "/Q").CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("grant %s access to %s: %w: %s", serviceAccount, dir, err, strings.TrimSpace(string(out)))
+	steps := [][]string{
+		{dir, "/setowner", "Administrators", "/T", "/Q"},
+		{dir, "/inheritance:r", "/grant:r",
+			"SYSTEM:(OI)(CI)F", "Administrators:(OI)(CI)F",
+			serviceAccount + ":(OI)(CI)M", "Users:(OI)(CI)R",
+			"/T", "/Q"},
+	}
+	for _, args := range steps {
+		out, err := exec.Command("icacls", args...).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("lock down %s (icacls %s): %w: %s",
+				dir, strings.Join(args[1:], " "), err, strings.TrimSpace(string(out)))
+		}
 	}
 	return nil
 }

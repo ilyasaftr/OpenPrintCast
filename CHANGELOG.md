@@ -12,6 +12,16 @@ ships without notes.
 
 ## [Unreleased]
 
+### Added
+
+- Sharing now runs in a Windows service that starts with the PC, so
+  printers are available before anyone signs in. The app manages the
+  service; changing shared printers or settings needs administrator
+  rights, while viewing status and cancelling jobs does not. The
+  installer installs and starts the service, and uninstalling removes
+  it. Per-user printer connections are not shared in service mode; use
+  local USB or TCP/IP queues.
+
 ### Security
 
 - Updated dependencies, including golang.org/x/net v0.64.0 and Go 1.27.5,

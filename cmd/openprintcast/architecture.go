@@ -19,8 +19,6 @@ type (
 	dataPaths         = engine.Paths
 	historyRecorder   = engine.HistoryRecorder
 	jobHistory        = engine.History
-	historyStore      = engine.HistoryStore
-	nopJobHistory     = engine.NopHistory
 	localOnlyBackend  = engine.LocalOnlyBackend
 )
 
@@ -39,7 +37,6 @@ var (
 	errIPCUnavailable  = ipc.ErrUnavailable
 	ipcPrinterFrom     = ipc.PrinterFrom
 	patchFromConfig    = ipc.PatchFromConfig
-	patchForKey        = ipc.PatchForKey
 
 	loadConfig                    = engine.LoadConfigFile
 	configPath                    = engine.UserConfigPath
@@ -52,7 +49,6 @@ var (
 	windowsNameKey                = engine.WindowsNameKey
 	slugify                       = engine.Slugify
 	folderPrinterFor              = engine.FolderPrinterFor
-	renderSettingsFrom            = engine.RenderSettingsFrom
 	applyReadSupplyLevels         = engine.ApplyReadSupplyLevels
 	newHistoryRecorder            = engine.NewHistoryRecorder
 	attachJobHistory              = engine.AttachJobHistory
@@ -60,6 +56,5 @@ var (
 	userDataPaths                 = engine.UserDataPaths
 	serviceDataPaths              = engine.ServiceDataPaths
 	serviceDataDir                = engine.ServiceDataDir
-	clearedFromEntries            = engine.ClearedFromEntries
 	dataPathsFor                  = engine.PathsFor
 )

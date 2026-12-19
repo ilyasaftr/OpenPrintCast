@@ -2,7 +2,13 @@
 
 package main
 
-import "os"
+import (
+	"errors"
+	"os"
+)
+
+// errServiceUnsupported is returned by the service controller off Windows.
+var errServiceUnsupported = errors.New("windows service mode is only available on Windows")
 
 // unsupportedServiceController keeps the CLI dispatch identical off
 // Windows; every operation reports the platform limit instead of

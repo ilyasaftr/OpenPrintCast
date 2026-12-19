@@ -171,7 +171,7 @@ func TestUpdateStopsAndRestartsRunningService(t *testing.T) {
 	if err := installSignedMyGoUpdate(context.Background(), false, updater); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"stop", "replace-files", "uninstall", "install", "start"}
+	want := []string{"stop", "replace-files", "start"}
 	if len(fake.actions) != len(want) {
 		t.Fatalf("calls = %v, want %v", fake.actions, want)
 	}
@@ -218,9 +218,7 @@ func TestUpdateLeavesStoppedServiceStopped(t *testing.T) {
 	if err := installSignedMyGoUpdate(context.Background(), false, updater); err != nil {
 		t.Fatal(err)
 	}
-	for _, call := range fake.actions {
-		if call == "start" || call == "stop" {
-			t.Fatalf("stopped service was %sed: calls %v", call, fake.actions)
-		}
+	if len(fake.actions) != 0 {
+		t.Fatalf("stopped service registration was touched: calls %v", fake.actions)
 	}
 }

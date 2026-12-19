@@ -10,10 +10,6 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
-// compatibilityInterval is how often shared printers are checked again:
-// drivers rarely change what they report, so the check is not frequent.
-const compatibilityInterval = 5 * time.Minute
-
 // compatibilitySource answers whether a printer's driver reports what
 // IPP/2.0 needs. gaps are the stable keys of the missing items; known is
 // false when the answer could not be determined.

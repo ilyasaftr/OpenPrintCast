@@ -1,6 +1,10 @@
 package ipc
 
-import "testing"
+import (
+	"bufio"
+	"strings"
+	"testing"
+)
 
 func TestAuthorizeIPC(t *testing.T) {
 	admin := ClientInfo{Admin: true, Known: true}
@@ -22,5 +26,17 @@ func TestAuthorizeIPC(t *testing.T) {
 		if err := Authorize(method, unknown); err == nil {
 			t.Errorf("%s must fail closed when client is unknown", method)
 		}
+	}
+}
+
+func TestReadLineCapsUnboundedLine(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader(strings.Repeat("x", maxLineBytes+1)))
+	if _, err := readLine(reader); err == nil {
+		t.Fatal("oversized line accepted")
+	}
+	reader = bufio.NewReader(strings.NewReader("{\"v\":1}\nnext\n"))
+	line, err := readLine(reader)
+	if err != nil || string(line) != "{\"v\":1}\n" {
+		t.Fatalf("normal line = %q, %v", line, err)
 	}
 }

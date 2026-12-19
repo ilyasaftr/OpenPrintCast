@@ -92,9 +92,13 @@ func (s *renderSupervisor) run(ctx context.Context, spec workerSpec, doc []byte)
 		cmd = exec.CommandContext(ctx, s.exe, "worker", "render")
 	}
 	cmd.Stdin = io.MultiReader(bytes.NewReader(append(header, '\n')), bytes.NewReader(doc))
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	// Bounded: a chatty or looping driver must not grow the service's
+	// memory without limit. Only the tail is kept, which is where the
+	// result line and the last error live.
+	stdout := &tailBuffer{limit: 64 << 10}
+	stderr := &tailBuffer{limit: 64 << 10}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	runErr := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		slog.Default().With("component", "worker").Warn("render worker timed out; killed",
@@ -121,6 +125,23 @@ func (s *renderSupervisor) run(ctx context.Context, spec workerSpec, doc []byte)
 	}
 	return fmt.Errorf("render worker for %s failed: %s", spec.Printer, detail)
 }
+
+// tailBuffer keeps only the last limit bytes written to it.
+type tailBuffer struct {
+	limit int
+	buf   []byte
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > b.limit {
+		b.buf = append([]byte(nil), b.buf[len(b.buf)-b.limit:]...)
+	}
+	return len(p), nil
+}
+
+func (b *tailBuffer) Bytes() []byte  { return b.buf }
+func (b *tailBuffer) String() string { return string(b.buf) }
 
 func parseWorkerResult(data []byte) workerResult {
 	var result workerResult
