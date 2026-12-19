@@ -50,7 +50,7 @@ func newTestApp(t *testing.T) *bridgeApp {
 		maxRenderDPI: cfg.MaxRenderDPI,
 		host:         "PC",
 		ip:           "192.168.1.5",
-		ipAt:         time.Now(),
+		ipAt:         time.Now().Add(24 * time.Hour), // pinned: lanIP must not refresh mid-test (race runs outlast the cache)
 	}
 }
 

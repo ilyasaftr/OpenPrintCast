@@ -93,7 +93,7 @@ func (a *bridgeApp) settingsSidebarItem(c *ui.Context, s settingsSection, marked
 // maximized window the settings sit in the middle at their readable width
 // rather than clinging to the sidebar with blank space beside them.
 func (a *bridgeApp) settingsPane(c *ui.Context, sections []settingsSection) {
-	ui.Scroll(c).Grow(1).MinWidth(0).Padding(0, scrollbarGutter, 0, 0).Children(func() {
+	ui.Scroll(c.Key("settings-scroll-"+a.settingsSection)).Grow(1).MinWidth(0).Padding(0, scrollbarGutter, 0, 0).Children(func() {
 		ui.Column(c.Key("settings-section-"+a.settingsSection)).MaxWidth(settingsWidth).WidthPercent(100).AlignSelf(ui.Stretch).Margin(0, ui.Auto).Gap(controlGap).Children(func() {
 			for _, s := range sections {
 				if s.id != a.settingsSection {
