@@ -73,6 +73,13 @@ func (a *bridgeApp) updateTick() {
 	}
 	if tick.Wake > 0 {
 		scheduleWake(&a.updateWakeCancel, tick.Wake, func() {
+			// The wake only redraws the Updates page's relative
+			// time. Once the user has navigated away it must not
+			// tick, reschedule, or refresh the page now showing;
+			// returning to Updates ticks and reschedules afresh.
+			if a.tab != tabSettings || a.settingsSection != sectionUpdates {
+				return
+			}
 			a.updateTick()
 			a.refresh()
 		})

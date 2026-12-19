@@ -180,6 +180,9 @@ func (a *bridgeApp) viewNetworkSheet() {
 			ui.PrimaryButton(localize(c.Locale(), netSheetAllow)).OnClick(func() {
 				m.setConfirmOpen(false)
 				a.applyFirewallFix(true, false)
+				// Show the running state at once; the fix itself
+				// refreshes again when it finishes.
+				a.refresh()
 			})
 		})
 	})

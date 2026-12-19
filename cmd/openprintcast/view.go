@@ -66,14 +66,17 @@ func (a *bridgeApp) view() {
 // next thing the user wants; Pause stays secondary.
 func (a *bridgeApp) viewHeader() {
 	c := ui.Current()
-	width := c.Size().Peek().Width
 	ui.Row().Style(s.Gap(sectionGap)).Children(func() {
-		// The mark only appears where the tagline still fits beside it.
-		// The body remakes on refresh; a resize alone does not refresh, so
-		// the mark follows the width at the last state change.
-		if width >= headerMarkMinWidth {
-			ui.Image(appMark).Style(s.Width(headerMarkSize), s.Height(headerMarkSize), s.NoShrink(true))
-		}
+		// The mark only appears where the tagline still fits beside
+		// it. The bool key remakes just the mark when a resize
+		// crosses the threshold; the rest of the header stays put.
+		ui.DynamicOn(func() bool {
+			return c.Size().Get().Width >= headerMarkMinWidth
+		}, func(showMark bool) {
+			if showMark {
+				ui.Image(appMark).Style(s.Width(headerMarkSize), s.Height(headerMarkSize), s.NoShrink(true))
+			}
+		})
 		ui.Column().Style(s.Gap(captionTextGap), s.Grow(1)).Children(func() {
 			ui.Text(appTitle).Style(s.FontSize(headlineFontSize), s.FontWeight(s.Bold))
 			translatedText(appTagline).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(localize(c.Locale(), appTagline))

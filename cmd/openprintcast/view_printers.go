@@ -81,7 +81,6 @@ func (a *bridgeApp) viewPrinters() {
 // the rescan button. Ctrl+F moves the keyboard to the search field.
 func (a *bridgeApp) printersToolbar() {
 	c := ui.Current()
-	wide := c.Size().Peek().Width >= widePrintersWidth
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		if a.printerSearch != nil {
 			a.printerSearch.Focus()
@@ -100,7 +99,13 @@ func (a *bridgeApp) printersToolbar() {
 		a.cfg.ShowVirtualPrinters = showVirtual.Peek()
 		a.syncTray()
 	})
-	a.scanButton(wide)
+	// Only the scan button remakes when a resize crosses the wide
+	// threshold, so the search field keeps focus and caret.
+	ui.DynamicOn(func() bool {
+		return c.Size().Get().Width >= widePrintersWidth
+	}, func(wide bool) {
+		a.scanButton(wide)
+	})
 }
 
 // printerGroup is the "Printers" list: one row per printer matching the
@@ -196,18 +201,23 @@ func (a *bridgeApp) printerStatusCell(p *core.PrinterInfo) {
 	c := ui.Current()
 	cond, _ := a.printerStatus.Condition(p.WindowsName)
 	view := describeCondition(cond)
-	wide := c.Size().Peek().Width >= widePrintersWidth
-	cellWidth := float32(printerStatusCompactWidth)
-	if wide {
-		cellWidth = printerStatusWideWidth
-	}
-	ui.Row().Style(s.Gap(statusCellGap), s.Width(cellWidth), s.NoShrink(true)).Children(func() {
-		ui.Icon(conditionSymbol(view.icon)).Style(s.FontSize(printerStatusIconSize), s.TextColor(levelColor(currentTheme(), view.level)))
+	// The cell remakes alone when a resize crosses the wide
+	// threshold, gaining or dropping its label.
+	ui.DynamicOn(func() bool {
+		return c.Size().Get().Width >= widePrintersWidth
+	}, func(wide bool) {
+		cellWidth := float32(printerStatusCompactWidth)
 		if wide {
-			translatedText(view.label).Style(s.SingleLine(true), s.MinWidth(0))
+			cellWidth = printerStatusWideWidth
 		}
-	}).Label(localize(c.Locale(), "Status") + " of " + p.WindowsName + ": " + localize(c.Locale(), view.label)).
-		Tooltip(localize(c.Locale(), view.tip))
+		ui.Row().Style(s.Gap(statusCellGap), s.Width(cellWidth), s.NoShrink(true)).Children(func() {
+			ui.Icon(conditionSymbol(view.icon)).Style(s.FontSize(printerStatusIconSize), s.TextColor(levelColor(currentTheme(), view.level)))
+			if wide {
+				translatedText(view.label).Style(s.SingleLine(true), s.MinWidth(0))
+			}
+		}).Label(localize(c.Locale(), "Status") + " of " + p.WindowsName + ": " + localize(c.Locale(), view.label)).
+			Tooltip(localize(c.Locale(), view.tip))
+	})
 }
 
 // printerTitle is the printer's Windows name, badged when it is virtual.

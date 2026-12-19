@@ -86,6 +86,9 @@ func (a *bridgeApp) autoUpdateCheckChanged() {
 	a.updateInstallFailed = false
 	a.persistSettings()
 	a.updates().AutoCheckChanged()
+	// The cleared failure flag is a plain field the Updates row reads
+	// at remake time; refresh so its stale "Failed" text goes now.
+	a.refresh()
 }
 
 // updateBetaChanged applies the beta switch: it saves the config, then

@@ -72,10 +72,17 @@ func (a *bridgeApp) viewJobs() {
 	})
 	type jobsKey struct {
 		empty, finished, compact bool
+		// day is the calendar date the Received labels are relative
+		// to. The timer sets the items signal every refresh, which
+		// reruns this key; when the date rolls over the key changes
+		// and the table remakes with fresh times, so yesterday's
+		// jobs stop reading as today's.
+		day string
 	}
 	ui.DynamicOn(func() jobsKey {
 		current := a.jobsSignal().Get()
-		return jobsKey{len(current) == 0, hasFinishedJobs(current), c.Size().Get().Width < wideJobsWidth}
+		return jobsKey{len(current) == 0, hasFinishedJobs(current), c.Size().Get().Width < wideJobsWidth,
+			a.currentTime().Format("2006-01-02")}
 	}, func(key jobsKey) {
 		current := a.jobsSignal().Peek()
 		a.jobsToolbar(current)

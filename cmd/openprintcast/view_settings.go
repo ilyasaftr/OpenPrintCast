@@ -163,6 +163,10 @@ func (a *bridgeApp) historyGroup() {
 		settingRow(keepJobHistoryLabel, keepJobHistoryDetail, func() {
 			boolSwitch(&a.cfg.KeepJobHistory, localize(c.Locale(), keepJobHistoryLabel), func() {
 				a.keepJobHistoryChanged()
+				// A failed erase queues a notice; remake the body
+				// so showNotices presents it now, not at the next
+				// unrelated refresh.
+				a.refresh()
 			})
 		})
 	})

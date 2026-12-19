@@ -36,10 +36,21 @@ func (a *bridgeApp) editedPrinter() *core.PrinterInfo {
 }
 
 // commitPrinterSheet applies the trimmed draft to the edited printer and
-// closes the sheet. A printer the draft turns virtual disappears from the
-// list unless virtual printers are shown, which a toast explains.
-func (a *bridgeApp) commitPrinterSheet(p *core.PrinterInfo) {
+// closes the sheet. The printer is resolved at commit time, not captured
+// when the dialog opened: a scan finishing while the sheet is open
+// replaces a.printers, and writing to the captured pointer would edit a
+// detached copy that printersChanged then persists without the edit. A
+// printer the rescan removed closes the sheet without committing. A
+// printer the draft turns virtual disappears from the list unless
+// virtual printers are shown, which a toast explains.
+func (a *bridgeApp) commitPrinterSheet() {
 	c := ui.Current()
+	p := a.editedPrinter()
+	if p == nil {
+		a.printerDialogOpen = false
+		a.dialogSignal().Set(false)
+		return
+	}
 	wasVisible := a.visiblePrinter(*p)
 	a.draftName = a.draftNameSignal().Peek()
 	a.draftLocation = a.draftLocationSignal().Peek()
@@ -60,13 +71,23 @@ func (a *bridgeApp) commitPrinterSheet(p *core.PrinterInfo) {
 
 // viewPrinterDialog is the Name and Location sheet. Edits go to a draft:
 // Done commits them, while Cancel, Escape and a click outside discard them.
-// The queue is resolved when the dialog opens so a rescan cannot leave a
-// stale pointer.
+// The dialog content is built when it opens, so handlers resolve the
+// printer again at commit time and a revision watch closes the sheet if
+// a rescan removes the printer while it is open.
 func (a *bridgeApp) viewPrinterDialog() {
 	c := ui.Current()
 	// Escape and outside clicks close the dialog by writing the signal;
 	// keep the readable bool in step.
 	ui.Watch(a.dialogSignal().Get, func(open, _ bool) { a.printerDialogOpen = open })
+	// A scan finishing replaces a.printers and bumps the revision. If
+	// the edited printer is gone, close rather than let Done commit
+	// to a detached copy.
+	ui.Watch(a.revision().Get, func(int, int) {
+		if a.dialogSignal().Peek() && a.editedPrinter() == nil {
+			a.printerDialogOpen = false
+			a.dialogSignal().Set(false)
+		}
+	})
 	ui.Dialog(a.dialogSignal(), func(panel ui.Element) {
 		p := a.editedPrinter()
 		if p == nil {
@@ -90,11 +111,26 @@ func (a *bridgeApp) viewPrinterDialog() {
 				if tab == 0 {
 					ui.Column().Key("sheet-general").Style(s.Gap(sectionGap)).Children(func() {
 						a.sheetFields(p)
-						a.sheetCompatibility(p)
+						// The readout remakes on revision bumps
+						// (background cache updates refresh), so
+						// "Checking…" gives way to the verdict
+						// without a tab switch. The draft inputs
+						// above stay mounted, so typing is not
+						// interrupted. The printer is resolved
+						// afresh, as a scan may have replaced it.
+						ui.DynamicOn(a.revision().Get, func(int) {
+							if current := a.editedPrinter(); current != nil {
+								a.sheetCompatibility(current)
+							}
+						})
 					})
 				} else {
 					ui.Column().Key("sheet-supplies").Style(s.Gap(sectionGap)).Children(func() {
-						a.sheetSupplies(p)
+						ui.DynamicOn(a.revision().Get, func(int) {
+							if current := a.editedPrinter(); current != nil {
+								a.sheetSupplies(current)
+							}
+						})
 					})
 				}
 			})
@@ -126,7 +162,7 @@ func (a *bridgeApp) sheetFields(p *core.PrinterInfo) {
 	c := ui.Current()
 	commit := func() {
 		if a.sheetNameError() == "" {
-			a.commitPrinterSheet(p)
+			a.commitPrinterSheet()
 		}
 	}
 	ui.Column().Style(s.Gap(sectionGap)).Children(func() {
@@ -161,7 +197,7 @@ func (a *bridgeApp) sheetButtons(p *core.PrinterInfo) {
 			Description(func() string { return a.sheetNameError() }).
 			OnClick(func() {
 				if a.sheetNameError() == "" {
-					a.commitPrinterSheet(p)
+					a.commitPrinterSheet()
 				}
 			})
 	})

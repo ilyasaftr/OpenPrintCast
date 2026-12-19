@@ -105,18 +105,21 @@ func TestReceivedCompactLayoutKeepsEveryColumnAndAbbreviates(t *testing.T) {
 	}
 }
 
-// textMeter measures the width of single-line texts as the table draws them
-// in a language, whose glyphs may differ.
+// textMeter measures the width of single-line texts as the table draws
+// them in a language, whose glyphs and fallback font may differ. The
+// text is a signal the tester callback reads, so setting it remakes the
+// measurement for that string; a plain variable would leave the retained
+// view measuring the first, empty string forever.
 func textMeter(language string) func(string) float32 {
-	var text string
+	text := ui.NewSignal("")
 	var width float32
 	tt := ui.NewTester(func() {
-		width = ui.ShapeText(text, style.Attr{}, 0).Width
+		width = ui.ShapeText(text.Get(), style.Attr{}, 0).Width
 		ui.Text("")
 	}, 300, 100)
 	tt.SetLocale(language)
 	return func(s string) float32 {
-		text = s
+		text.Set(s)
 		tt.Frame()
 		return width
 	}
@@ -211,5 +214,19 @@ func TestSnapshotJobsAcrossEveryRecency(t *testing.T) {
 		tt.Resize(860, 620)
 		snapshot(t, tt, "jobs-dates-"+r.language)
 		tt.Resize(640, 460)
+	}
+}
+
+// The Jobs page left open across midnight relabels Received cells: the
+// timer refresh reruns the table key, whose date part changes.
+func TestReceivedLabelsFollowMidnight(t *testing.T) {
+	app, tt := newReceivedApp(t, readerENUS)
+	if !tt.HasText("9:05:07 AM") {
+		t.Fatalf("today's label missing before midnight: %q", tt.Texts())
+	}
+	app.clock = func() time.Time { return jobsNow.AddDate(0, 0, 1) }
+	tt.Advance(jobsRefreshInterval + time.Second)
+	if tt.HasText("9:05:07 AM") || !tt.HasText("Yesterday, 9:05 AM") {
+		t.Fatalf("labels did not follow the date change: %q", tt.Texts())
 	}
 }
