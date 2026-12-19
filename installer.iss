@@ -27,7 +27,15 @@ AppId={{B6701802-1912-48E8-89AB-66A6242ACC1B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL=https://github.com/ilyasaftr/OpenPrintCast
+AppSupportURL=https://github.com/ilyasaftr/OpenPrintCast/issues
+AppUpdatesURL=https://github.com/ilyasaftr/OpenPrintCast/releases
 DefaultDirName={autopf}\OpenPrintCast
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+LicenseFile=LICENSE
+MinVersion=10.0
+WizardStyle=modern
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppNumericVersion}
@@ -45,7 +53,13 @@ CloseApplications=yes
 CloseApplicationsFilter=*OpenPrintCast*
 
 [Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 Name: "firewall"; Description: "Add Windows Firewall rules for AirPrint / IPP (TCP 631 & UDP 5353)"; GroupDescription: "Network Configuration:"
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "Share your Windows printers with iPhone, iPad, Mac and Android"; AppUserModelID: "io.github.ilyasaftr.openprintcast"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "Share your Windows printers with iPhone, iPad, Mac and Android"; AppUserModelID: "io.github.ilyasaftr.openprintcast"; Tasks: desktopicon
 
 [Files]
 Source: "dist\app-{#MyArch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
