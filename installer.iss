@@ -175,8 +175,7 @@ begin
     if Trim(Detail) = '' then
       Detail := 'service repair exited with code ' + IntToStr(ResultCode) + ' and no output.' + #13#10;
     if not WizardSilent() then
-      MsgBox('OpenPrintCast could not install its Windows service, so printers will not be shared.' +
-        #13#10#13#10 + Detail + #13#10 +
+      MsgBox('OpenPrintCast could not install its Windows service, so printers will not be shared.' + #13#10#13#10 + Detail + #13#10 +
         'Close Services (services.msc) and Task Manager if they are open, then run setup again. ' +
         'You can also use Repair Service in the app.', mbError, MB_OK);
     RaiseException('OpenPrintCast service installation failed: ' + Trim(Detail));
