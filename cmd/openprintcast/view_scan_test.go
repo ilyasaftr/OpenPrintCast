@@ -335,7 +335,7 @@ func TestScanBusyStateDoesNotShiftThePage(t *testing.T) {
 			}
 			idleButton := scanButtonInfo(t, tt, "Scan Again").Bounds
 			idleCount := boundsOf(t, tt, "1 of 2 shared")
-			if idleButton.H != scanButtonHeight || idleButton.Y != idle["Find a printer"].Y {
+			if idleButton.H != idle["Find a printer"].H || idleButton.Y != idle["Find a printer"].Y {
 				t.Fatalf("scan button %v does not match the toolbar row height at %v", idleButton, idle["Find a printer"])
 			}
 

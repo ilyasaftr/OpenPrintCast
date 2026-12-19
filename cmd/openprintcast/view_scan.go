@@ -18,7 +18,6 @@ const (
 	scanButtonBusyName    = "Scanning for printers"
 	scanButtonWideWidth   = 132
 	scanButtonNarrowWidth = 46
-	scanButtonHeight      = 34
 )
 
 // scanTick moves the scan state to this frame's time, tells screen readers
@@ -56,7 +55,11 @@ func (a *bridgeApp) scanButton(c *ui.Context, wide bool) {
 		width = scanButtonWideWidth
 	}
 	label, tip, name = localize(c.Locale(), label), localize(c.Locale(), tip), localize(c.Locale(), name)
-	button := ui.Button(c, "").Label(name).Tooltip(tip).Width(width).MinHeight(scanButtonHeight).Busy(busy).AccessDisabled(busy).
+	// MinHeight is the measured button height, not a constant: the
+	// search field beside it sizes to the font's line height, which
+	// differs between systems, and a hard-coded 34 stood taller than
+	// the toolbar row wherever the line height is smaller.
+	button := ui.Button(c, "").Label(name).Tooltip(tip).Width(width).MinHeight(stableButtonHeight(c)).Busy(busy).AccessDisabled(busy).
 		KeyShortcuts(0, ui.KeyF5).KeyShortcuts(ui.Cmd, ui.KeyR).Children(func() {
 		if busy {
 			ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(name)

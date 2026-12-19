@@ -399,19 +399,19 @@ func TestEmptyStateActionSlotReserved(t *testing.T) {
 }
 
 // TestSwitchGeometryIs20Tall pins the switch's real size: 36x20 at
-// the default spacing. TestControlsMeetTheMinimumHitSize reports
-// 36x18 for two switches at 640x460 because their visible bounds are
-// clipped by the scroll viewport's bottom edge (Y+H = 444 = 460-16),
-// not because the switch shrank; at 640x462 both report 36x20, as
-// they do here wherever they are fully on screen.
+// the default spacing. A switch straddling the scroll viewport's
+// bottom edge reports only its visible slice (bottom edge on the
+// page padding), not a shrunken switch, so only fully on-screen
+// switches are measured; how many rows fit above the fold varies
+// with the system's font metrics.
 func TestSwitchGeometryIs20Tall(t *testing.T) {
-	for _, size := range [][2]int{{860, 620}, {640, 462}} {
+	for _, size := range [][2]int{{860, 620}, {640, 620}} {
 		for _, tab := range []int{tabPrinters, tabSettings} {
 			app, _ := newJobsApp(t, &fakeCanceler{})
 			app.tab = tab
 			tt := ui.NewTester(app.view, size[0], size[1])
 			for _, a := range tt.AccessAll() {
-				if a.Role == ui.RoleSwitch && !a.Offscreen && (a.Bounds.W != 36 || a.Bounds.H != 20) {
+				if a.Role == ui.RoleSwitch && !a.Offscreen && a.Bounds.Y+a.Bounds.H < float32(size[1])-16 && (a.Bounds.W != 36 || a.Bounds.H != 20) {
 					t.Errorf("%dx%d tab %d: switch %q is %vx%v, want 36x20",
 						size[0], size[1], tab, a.Name, a.Bounds.W, a.Bounds.H)
 				}

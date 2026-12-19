@@ -229,11 +229,14 @@ func TestControlsMeetTheMinimumHitSize(t *testing.T) {
 			app.tab = tab
 			tt := ui.NewTester(app.view, size[0], size[1])
 			for _, a := range tt.AccessAll() {
-				if a.Offscreen {
+				if a.Offscreen || a.Bounds.Y+a.Bounds.H >= float32(size[1])-16 {
 					// Bounds is the visible box clipped by scroll containers
-					// (mygo 0.11.1), so a control below the fold reports 0x0.
-					// Its size is checked at the larger window size, where
-					// it is on screen.
+					// (mygo 0.11.1), so a control below the fold reports 0x0
+					// and one straddling the fold reports only its visible
+					// slice, its bottom edge on the page padding. Neither
+					// says anything about the control's real size; that is
+					// checked at the larger window size, where it is fully
+					// on screen.
 					continue
 				}
 				switch a.Role {
