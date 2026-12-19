@@ -69,6 +69,12 @@ type serviceState struct {
 // implementation is platform-specific; tests use a fake.
 type serviceController interface {
 	Install(spec serviceSpec) error
+	// Repair makes the installed service match spec and leaves it
+	// stopped; the caller starts it. Unlike delete-and-recreate, it
+	// updates an existing service in place, so an install-over-top
+	// cannot fail on a service merely marked for deletion while some
+	// other process still holds a handle to it.
+	Repair(spec serviceSpec) error
 	Uninstall() error
 	Start() error
 	Stop() error
@@ -114,4 +120,64 @@ func importConfigIfAbsent(src, dst string) (bool, error) {
 		return false, fmt.Errorf("write service config: %w", err)
 	}
 	return true, nil
+}
+
+// servicePresence is what the SCM database holds for our service name.
+// A deleted service stays present-but-marked until every open handle
+// to it closes (services.msc, Task Manager, a tray event stream), and
+// creating a service with that name fails with
+// ERROR_SERVICE_MARKED_FOR_DELETE (1072) in the meantime. That state
+// is exactly what an install-over-top hits when repair used to delete
+// and immediately recreate.
+type servicePresence int
+
+const (
+	serviceAbsent servicePresence = iota
+	servicePresent
+	serviceMarkedForDelete
+)
+
+// repairStep is the next move repair makes for a presence.
+type repairStep int
+
+const (
+	repairCreate repairStep = iota
+	repairUpdateInPlace
+	repairWaitForDeletion
+)
+
+// repairStepFor decides repair's move: create when absent, update in
+// place when present (never delete a healthy registration), and wait
+// for a marked-for-deletion service to actually disappear before
+// creating, because creating sooner fails with 1072.
+func repairStepFor(presence servicePresence) repairStep {
+	switch presence {
+	case servicePresent:
+		return repairUpdateInPlace
+	case serviceMarkedForDelete:
+		return repairWaitForDeletion
+	default:
+		return repairCreate
+	}
+}
+
+// pollServiceGone calls probe until it reports the service absent,
+// sleeping between attempts. It returns the last presence seen so the
+// caller can say precisely what is still blocking creation.
+func pollServiceGone(probe func() (servicePresence, error), attempts int, sleep func()) (servicePresence, error) {
+	presence := serviceMarkedForDelete
+	for i := 0; i < attempts; i++ {
+		var err error
+		presence, err = probe()
+		if err != nil {
+			return presence, err
+		}
+		if presence == serviceAbsent {
+			return presence, nil
+		}
+		if i+1 < attempts {
+			sleep()
+		}
+	}
+	return presence, nil
 }

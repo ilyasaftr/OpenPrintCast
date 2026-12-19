@@ -52,3 +52,43 @@ func TestBuildServiceSpec(t *testing.T) {
 		t.Errorf("recovery delays = %v", spec.RecoveryDelays)
 	}
 }
+
+func TestRepairStepFor(t *testing.T) {
+	cases := []struct {
+		presence servicePresence
+		want     repairStep
+	}{
+		{serviceAbsent, repairCreate},
+		{servicePresent, repairUpdateInPlace},
+		{serviceMarkedForDelete, repairWaitForDeletion},
+	}
+	for _, tc := range cases {
+		if got := repairStepFor(tc.presence); got != tc.want {
+			t.Errorf("repairStepFor(%d) = %d, want %d", tc.presence, got, tc.want)
+		}
+	}
+}
+
+func TestPollServiceGone(t *testing.T) {
+	// Drains after two probes: succeeds, sleeping between probes.
+	probes := []servicePresence{serviceMarkedForDelete, serviceMarkedForDelete, serviceAbsent}
+	sleeps := 0
+	presence, err := pollServiceGone(func() (servicePresence, error) {
+		p := probes[0]
+		probes = probes[1:]
+		return p, nil
+	}, 5, func() { sleeps++ })
+	if err != nil || presence != serviceAbsent || sleeps != 2 {
+		t.Errorf("draining: presence=%d err=%v sleeps=%d", presence, err, sleeps)
+	}
+
+	// Never drains: bounded, reports the blocking presence.
+	calls := 0
+	presence, err = pollServiceGone(func() (servicePresence, error) {
+		calls++
+		return serviceMarkedForDelete, nil
+	}, 3, func() {})
+	if err != nil || presence != serviceMarkedForDelete || calls != 3 {
+		t.Errorf("stuck: presence=%d err=%v calls=%d", presence, err, calls)
+	}
+}

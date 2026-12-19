@@ -146,15 +146,40 @@ end;
 procedure InstallService();
 var
   ResultCode: Integer;
+  Output: TExecOutput;
+  Detail: String;
+  I: Integer;
 begin
-  if not Exec(ExpandConstant('{app}\{#MyAppExeName}'), 'service repair', '', SW_HIDE,
-      ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+  ResultCode := -1;
+  if not ExecAndCaptureOutput(ExpandConstant('{app}\{#MyAppExeName}'), 'service repair', '', SW_HIDE,
+      ewWaitUntilTerminated, ResultCode, Output) or (ResultCode <> 0) then
   begin
+    // Surface the real error instead of guessing at administrator
+    // rights: setup already runs elevated, so the captured output is
+    // the only useful diagnosis. It goes to the setup log and, when
+    // interactive, into the message box itself.
+    Detail := '';
+    for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+    begin
+      Log('service repair: ' + Output.StdOut[I]);
+      if (Trim(Output.StdOut[I]) <> '') and (Length(Detail) < 1200) then
+        Detail := Detail + Output.StdOut[I] + #13#10;
+    end;
+    for I := 0 to GetArrayLength(Output.StdErr) - 1 do
+    begin
+      Log('service repair: ' + Output.StdErr[I]);
+      if (Trim(Output.StdErr[I]) <> '') and (Length(Detail) < 1200) then
+        Detail := Detail + Output.StdErr[I] + #13#10;
+    end;
     Log('Installing the OpenPrintCast service failed with exit code ' + IntToStr(ResultCode) + '.');
+    if Trim(Detail) = '' then
+      Detail := 'service repair exited with code ' + IntToStr(ResultCode) + ' and no output.' + #13#10;
     if not WizardSilent() then
-      MsgBox('OpenPrintCast could not install its Windows service, so printers will not be shared. ' +
-        'Run setup again as administrator, or use Repair Service in the app.', mbError, MB_OK);
-    RaiseException('OpenPrintCast service installation failed.');
+      MsgBox('OpenPrintCast could not install its Windows service, so printers will not be shared.' +
+        #13#10#13#10 + Detail + #13#10 +
+        'Close Services (services.msc) and Task Manager if they are open, then run setup again. ' +
+        'You can also use Repair Service in the app.', mbError, MB_OK);
+    RaiseException('OpenPrintCast service installation failed: ' + Trim(Detail));
   end;
 end;
 

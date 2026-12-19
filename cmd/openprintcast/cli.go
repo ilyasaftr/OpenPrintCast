@@ -586,6 +586,21 @@ func cliService(args []string, env cliEnv) int {
 // and starts it. Administrator rights are required; the SCM error says
 // so when they are missing.
 func cliServiceInstall(env cliEnv) int {
+	return cliServiceInstallOrRepair(env, false)
+}
+
+// cliServiceRepair makes the service registration match this binary
+// and starts it, keeping the machine-wide config and logs. An
+// existing service is updated in place rather than deleted and
+// recreated, so install-over-top cannot fail on a registration merely
+// marked for deletion while another process holds a handle to it. It
+// also works when no service is installed yet, which is why the
+// installer and the tray setup banner both call it.
+func cliServiceRepair(env cliEnv) int {
+	return cliServiceInstallOrRepair(env, true)
+}
+
+func cliServiceInstallOrRepair(env cliEnv, repair bool) int {
 	imported, err := env.importConfig()
 	if err != nil {
 		fmt.Fprintf(env.errOut, "import user config: %v\n", err)
@@ -599,8 +614,18 @@ func cliServiceInstall(env cliEnv) int {
 		fmt.Fprintf(env.errOut, "locate executable: %v\n", err)
 		return exitFailed
 	}
-	if err := env.service.Install(buildServiceSpec(exe)); err != nil {
-		fmt.Fprintf(env.errOut, "install service: %v\n", err)
+	spec := buildServiceSpec(exe)
+	if repair {
+		err = env.service.Repair(spec)
+	} else {
+		err = env.service.Install(spec)
+	}
+	if err != nil {
+		verb := "install"
+		if repair {
+			verb = "repair"
+		}
+		fmt.Fprintf(env.errOut, "%s service: %v\n", verb, err)
 		return exitFailed
 	}
 	fmt.Fprintf(env.out, "Installed Windows service %s (account %s, delayed auto-start).\n", serviceName, serviceAccount)
@@ -611,20 +636,6 @@ func cliServiceInstall(env cliEnv) int {
 	fmt.Fprintln(env.out, "Service started. Printing now works before anyone signs in.")
 	fmt.Fprintln(env.out, "Note: per-user printer connections are not shared in service mode; use local USB or TCP/IP queues.")
 	return exitOK
-}
-
-// cliServiceRepair reinstalls the service from scratch — stop, delete,
-// create, start — keeping the machine-wide config and logs. It is the
-// tray setup banner's fix for a service that claims to run but does
-// not answer, and it also works when no service is installed yet.
-func cliServiceRepair(env cliEnv) int {
-	if state, err := env.service.Status(); err == nil && state.Installed {
-		if err := env.service.Uninstall(); err != nil {
-			fmt.Fprintf(env.errOut, "remove existing service: %v\n", err)
-			return exitFailed
-		}
-	}
-	return cliServiceInstall(env)
 }
 
 func cliServiceAction(env cliEnv, done string, action func() error) int {

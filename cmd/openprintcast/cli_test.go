@@ -38,6 +38,12 @@ func (f *fakeServiceController) Install(spec serviceSpec) error {
 	f.state.Installed = true
 	return nil
 }
+func (f *fakeServiceController) Repair(spec serviceSpec) error {
+	f.installed = &spec
+	f.actions = append(f.actions, "repair")
+	f.state.Installed = true
+	return nil
+}
 func (f *fakeServiceController) Uninstall() error {
 	f.actions = append(f.actions, "uninstall")
 	f.state = serviceState{State: "not-installed"}

@@ -18,6 +18,7 @@ type unsupportedServiceController struct{}
 func newServiceController() serviceController { return unsupportedServiceController{} }
 
 func (unsupportedServiceController) Install(serviceSpec) error { return errServiceUnsupported }
+func (unsupportedServiceController) Repair(serviceSpec) error  { return errServiceUnsupported }
 func (unsupportedServiceController) Uninstall() error          { return errServiceUnsupported }
 func (unsupportedServiceController) Start() error              { return errServiceUnsupported }
 func (unsupportedServiceController) Stop() error               { return errServiceUnsupported }
