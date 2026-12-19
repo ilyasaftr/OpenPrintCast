@@ -74,3 +74,26 @@ func TestSidebarArrowKeysChooseSections(t *testing.T) {
 		t.Fatalf("Up chose %q, want %q", app.settingsSection, sectionGeneral)
 	}
 }
+
+// TestSidebarUpdatesLabelDoesNotMoveWhenBadgeAppears: the badge slot is
+// reserved, so the Updates label (and the About item below it) keep
+// their geometry when an update goes on offer.
+func TestSidebarUpdatesLabelDoesNotMoveWhenBadgeAppears(t *testing.T) {
+	app, rig := updateViewApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.Frame()
+	label, ok := tt.Find("Updates")
+	about, okAbout := tt.Find("About")
+	if !ok || !okAbout {
+		t.Fatal("sidebar items missing")
+	}
+	clickButton(t, tt, "Check Now")
+	finishCheck(tt, rig)
+	tt.Frame()
+	if got, _ := tt.Find("Updates"); got != label {
+		t.Errorf("Updates label moved when its badge appeared: %v -> %v", label, got)
+	}
+	if got, _ := tt.Find("About"); got != about {
+		t.Errorf("About item moved when the Updates badge appeared: %v -> %v", about, got)
+	}
+}

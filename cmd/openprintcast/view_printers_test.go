@@ -277,3 +277,72 @@ func TestLongPrinterNameKeepsSharingAccessible(t *testing.T) {
 		t.Fatal("sheet did not open")
 	}
 }
+
+// TestPrinterRowNotesDoNotShiftRowsBelow: supply readings and the
+// compatibility verdict arrive asynchronously after the rows are on
+// screen. Their space is reserved from the start (physical printer:
+// ink strip; shared printer: warning line), so the rows and groups
+// below keep identical bounds when they land.
+func TestPrinterRowNotesDoNotShiftRowsBelow(t *testing.T) {
+	app := newTestApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	below := []string{pdf, "Destinations", "Print to Folder"}
+	before := map[string]ui.Rect{}
+	for _, name := range below {
+		before[name] = boundsOf(t, tt, name)
+	}
+	app.details = deviceDetails()
+	withCompat(app, map[string][]string{"printer-epson": {"resolution"}})
+	tt.Frame()
+	if !tt.HasText("Black 72%") || !tt.HasText(compatRowLine) {
+		t.Fatalf("setup: notes did not land; texts: %q", tt.Texts())
+	}
+	for _, name := range below {
+		if got := boundsOf(t, tt, name); got != before[name] {
+			t.Errorf("%q moved when the row notes landed: %v -> %v", name, before[name], got)
+		}
+	}
+}
+
+// TestFolderHintAndPathDoNotShiftTheGroup: choosing a folder removes
+// the hint footer and replaces the path text; the behavior caption
+// and the Choose Folder button must not move, however long the path.
+func TestFolderHintAndPathDoNotShiftTheGroup(t *testing.T) {
+	app := newTestApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	caption := boundsOf(t, tt, folderBehaviorCaption)
+	button := boundsOf(t, tt, "Choose Folder…")
+	for _, path := range []string{"/home/user/Prints", "/a/very/long/path/that/keeps/going/through/many/folders/to/the/print/output/directory"} {
+		app.cfg.FolderPath = path
+		tt.Frame()
+		if got := boundsOf(t, tt, folderBehaviorCaption); got != caption {
+			t.Errorf("behavior caption moved for path %q: %v -> %v", path, caption, got)
+		}
+		if got := boundsOf(t, tt, "Choose Folder…"); got != button {
+			t.Errorf("choose folder button moved for path %q: %v -> %v", path, button, got)
+		}
+	}
+}
+
+// TestSharedCountSlotAndScrollbarGutter: the shared count keeps one
+// box from one digit to two, and the scrolling content keeps the
+// same right edge whether or not it overflows — the scrollbar is an
+// overlay in the reserved gutter, so its appearance must not change
+// the content width or paint over the count.
+func TestSharedCountSlotAndScrollbarGutter(t *testing.T) {
+	app := newTestApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	count := boundsOf(t, tt, "1 of 2 shared")
+	if right := count.X + count.W; right+groupCaptionPadding+scrollbarGutter != 860-pagePadding {
+		t.Errorf("count right edge %v leaves no scrollbar gutter (want %v)", right, 860-pagePadding-groupCaptionPadding-scrollbarGutter)
+	}
+	for i := 0; i < 10; i++ {
+		name := fmt.Sprintf("Printer %d", i)
+		app.printers = append(app.printers, core.NewPrinterInfo(
+			fmt.Sprintf("printer-%d", i), name, name+" (PC)", "", i < 9))
+	}
+	tt.Frame()
+	if got := boundsOf(t, tt, "10 of 12 shared"); got != count {
+		t.Errorf("shared count box changed with two digits / overflowing list: %v -> %v", count, got)
+	}
+}

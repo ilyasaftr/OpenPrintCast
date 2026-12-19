@@ -56,11 +56,21 @@ func (a *bridgeApp) viewSetupBanner(c *ui.Context) {
 		text, lvl = standaloneText, levelWarn
 	}
 	t := c.Theme()
-	ui.Row(c).Gap(bannerGap).Padding(bannerPaddingV, bannerPaddingH).Radius(t.Radius).Background(t.Surface).
+	ui.Row(c).Gap(bannerGap).Padding(bannerPaddingV, bannerPaddingH).MinHeight(bannerMinHeight).Radius(t.Radius).Background(t.Surface).
 		Border(hairline, levelColor(t, lvl)).Children(func() {
 		statusDot(c, lvl)
-		translatedText(c, text).Grow(1)
+		translatedText(c, text).Grow(1).MinWidth(0)
+		// One measured width for Install/Start/Repair and the
+		// shared button height: the label changes as the service
+		// state does (standalone, stopped, running-but-silent,
+		// busy during setup), and the banner text and the tabs
+		// below must not move with it.
+		width := stableButtonWidth(c,
+			localize(c.Locale(), installServiceLabel),
+			localize(c.Locale(), startServiceLabel),
+			localize(c.Locale(), repairServiceLabel))
 		if ui.PrimaryButton(c, localize(c.Locale(), a.setupLabel())).
+			Width(width).Height(stableButtonHeight(c)).Shrink(0).
 			Busy(a.setupBusy).AccessDisabled(a.setupBusy).Clicked() {
 			a.startServiceSetup()
 		}

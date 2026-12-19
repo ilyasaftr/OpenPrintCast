@@ -25,7 +25,17 @@ const (
 	supplyStripBarHeight = 5
 	supplyStripGap       = 5
 	supplyTrackAlpha     = 56 // track transparency over the muted text color
+	// supplyStripSlotHeight is the strip's full height in a row,
+	// top margin included: the space a physical printer's row
+	// reserves before its first reading arrives, so the rows below
+	// do not jump when the strip appears.
+	supplyStripSlotHeight = 2 + supplyStripBarHeight
 )
+
+// supplyStripReserved reports whether a printer's row reserves the
+// ink strip's space before any reading arrives. Physical printers
+// may report supplies at any poll; software printers never do.
+func supplyStripReserved(p *core.PrinterInfo) bool { return !p.IsVirtual }
 
 // supplyInkColors maps the standard colorant names to the colors users
 // know from their cartridges; a supply without one draws in the accent.

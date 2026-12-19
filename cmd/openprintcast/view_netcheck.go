@@ -53,24 +53,36 @@ func (a *bridgeApp) announceNetworkBanner(c *ui.Context, b networkBanner) {
 }
 
 // bannerText is the warning symbol with the headline and the sentence.
+// The text column reserves a headline and two body lines: bodies wrap
+// to one line for some causes and two for others, and the remedy
+// buttons below must not move when the cause changes.
 func (a *bridgeApp) bannerText(c *ui.Context, b networkBanner) {
 	t := c.Theme()
+	_, line := c.MeasureText(0, ui.Span{Text: "Ag"})
 	ui.Row(c).Gap(bannerGap).Children(func() {
 		ui.Icon(c, alertIcon).FontSize(netBannerIconSize).TextColor(t.Warning).Shrink(0)
-		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
+		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).MinHeight(3*line + captionTextGap).Children(func() {
 			translatedText(c, b.Headline).Bold()
 			translatedText(c, b.Body)
 		})
 	})
 }
 
-// bannerRemedies are the primary button and the alternative one.
+// bannerRemedies are the primary button and the alternative one. Both
+// take the wider label's width, so the alternative does not move
+// beside the primary; a remedy alone (Check Again for a port in use)
+// keeps the same size it has in the secondary row.
 func (a *bridgeApp) bannerRemedies(c *ui.Context, b networkBanner) {
+	labels := []string{localize(c.Locale(), remedyLabel(b.Primary))}
+	if b.Alt != reach.FixNone {
+		labels = append(labels, localize(c.Locale(), remedyLabel(b.Alt)))
+	}
+	width := stableButtonWidth(c, labels...)
 	ui.Row(c).Gap(controlGap).Justify(ui.End).Children(func() {
-		if b.Alt != reach.FixNone && a.remedyButton(c, b.Alt, false) {
+		if b.Alt != reach.FixNone && a.remedyButtonSized(c, b.Alt, false, width) {
 			a.performRemedy(c, b.Alt)
 		}
-		if a.remedyButton(c, b.Primary, true) {
+		if a.remedyButtonSized(c, b.Primary, true, width) {
 			a.performRemedy(c, b.Primary)
 		}
 	})
@@ -93,12 +105,30 @@ func remedyLabel(fix reach.Fix) string {
 // firewall change or the check is under way it shows that at once and
 // ignores clicks, as Scan Again does.
 func (a *bridgeApp) remedyButton(c *ui.Context, fix reach.Fix, primary bool) bool {
+	return a.remedyButtonSized(c, fix, primary, 0)
+}
+
+// remedyButtonSized is remedyButton at a pinned width (0: the label's
+// own). The height is always the shared button height, so a remedy
+// that is primary for one cause and secondary for another (Check
+// Again) does not resize by the border's 2 between them.
+func (a *bridgeApp) remedyButtonSized(c *ui.Context, fix reach.Fix, primary bool, width float32) bool {
 	busy := a.remedyBusy(fix)
 	label := localize(c.Locale(), remedyLabel(fix))
-	if primary {
-		return ui.PrimaryButton(c, label).Busy(busy).AccessDisabled(busy).Clicked()
+	if width == 0 {
+		width = stableButtonWidth(c, label)
 	}
-	return ui.Button(c, label).Busy(busy).AccessDisabled(busy).Clicked()
+	if primary {
+		return ui.PrimaryButton(c, label).Width(width).Height(stableButtonHeight(c)).Shrink(0).Busy(busy).AccessDisabled(busy).Clicked()
+	}
+	return ui.Button(c, label).Width(width).Height(stableButtonHeight(c)).Shrink(0).Busy(busy).AccessDisabled(busy).Clicked()
+}
+
+// copyDiagnosticsButton is the Copy Diagnostics button at the shared
+// button geometry, beside Check Again in the banner and in Settings.
+func (a *bridgeApp) copyDiagnosticsButton(c *ui.Context) bool {
+	label := localize(c.Locale(), netCopyLabel)
+	return ui.Button(c, label).Width(stableButtonWidth(c, label)).Height(stableButtonHeight(c)).Shrink(0).Clicked()
 }
 
 // remedyBusy reports whether the remedy's work is running.
@@ -138,7 +168,7 @@ func (a *bridgeApp) bannerSecondary(c *ui.Context, b networkBanner) {
 		if b.Primary != reach.FixNone && a.remedyButton(c, reach.FixNone, false) {
 			a.performRemedy(c, reach.FixNone)
 		}
-		if ui.Button(c, localize(c.Locale(), netCopyLabel)).Clicked() {
+		if a.copyDiagnosticsButton(c) {
 			a.copyDiagnostics(c)
 		}
 	})
@@ -163,10 +193,13 @@ func (a *bridgeApp) viewNetworkSheet(c *ui.Context) {
 		translatedText(c, netSheetBody)
 		translatedText(c, netSheetDetail).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(controlGap).Justify(ui.End).Margin(sheetButtonsTop, 0, 0, 0).Children(func() {
-			if ui.Button(c, localize(c.Locale(), "Cancel")).Clicked() {
+			// One width and height for both, primary border or not.
+			width := stableButtonWidth(c, localize(c.Locale(), "Cancel"), localize(c.Locale(), netSheetAllow))
+			height := stableButtonHeight(c)
+			if ui.Button(c, localize(c.Locale(), "Cancel")).Width(width).Height(height).Clicked() {
 				m.confirmOpen = false
 			}
-			allow = ui.PrimaryButton(c, localize(c.Locale(), netSheetAllow)).Clicked()
+			allow = ui.PrimaryButton(c, localize(c.Locale(), netSheetAllow)).Width(width).Height(height).Clicked()
 		})
 	}).Width(netSheetWidth).Label(localize(c.Locale(), netSheetTitle))
 	if allow {
@@ -184,7 +217,7 @@ func (a *bridgeApp) networkCheckRow(c *ui.Context) {
 		if a.remedyButton(c, reach.FixNone, false) {
 			a.performRemedy(c, reach.FixNone)
 		}
-		if ui.Button(c, localize(c.Locale(), netCopyLabel)).Clicked() {
+		if a.copyDiagnosticsButton(c) {
 			a.copyDiagnostics(c)
 		}
 	})

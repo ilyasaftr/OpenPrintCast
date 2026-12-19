@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -154,4 +155,50 @@ func TestReadSupplyLevelsReachesTheBackendAtStartup(t *testing.T) {
 	}
 	// A backend that cannot read supplies simply ignores the setting.
 	applyReadSupplyLevels(stubBackend{}, core.DefaultConfig())
+}
+
+// TestLanguageSelectKeepsOneWidth: the select is one fixed width
+// whatever language is chosen, so the text column beside it and the
+// groups below never move with the selection.
+func TestLanguageSelectKeepsOneWidth(t *testing.T) {
+	app := newTestApp(t)
+	app.tab, app.settingsSection = tabSettings, sectionGeneral
+	tt := ui.NewTester(app.view, 860, 620)
+	selectBounds := func() ui.Rect {
+		tt.Frame()
+		for _, a := range tt.AccessAll() {
+			if a.Bounds.W == languageSelectWidth {
+				return a.Bounds
+			}
+		}
+		t.Fatal("language select not found at its fixed width")
+		return ui.Rect{}
+	}
+	want := selectBounds()
+	for _, id := range []string{"en", "pt", "id", "pcm"} {
+		app.cfg.Language = id
+		if got := selectBounds(); got != want {
+			t.Errorf("language %s: select moved %v -> %v", id, want, got)
+		}
+	}
+}
+
+// TestNotifyDetailStateDoesNotShiftGroupsBelow: the blocked wording
+// wraps to a second line where the normal wording fits on one; the
+// reserved detail height keeps the History group where it was.
+func TestNotifyDetailStateDoesNotShiftGroupsBelow(t *testing.T) {
+	app := newTestApp(t)
+	app.tab, app.settingsSection = tabSettings, sectionGeneral
+	app.notifyHealth = &notificationHealth{}
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.Frame()
+	history, ok := tt.Find(keepJobHistoryLabel)
+	if !ok {
+		t.Fatal("history group missing")
+	}
+	app.notifyHealth.NoteShowResult(mygo.ErrNotificationsDenied)
+	tt.Frame()
+	if got, _ := tt.Find(keepJobHistoryLabel); got != history {
+		t.Errorf("history group moved when notifications became blocked: %v -> %v", history, got)
+	}
 }

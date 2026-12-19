@@ -286,3 +286,127 @@ func TestNewPrinterAppearsWithAStatusAfterAScan(t *testing.T) {
 	}
 	_ = core.PrinterInfo{}
 }
+
+// boundsOf finds a text's box or fails the test.
+func boundsOf(t *testing.T, tt *ui.Tester, text string) ui.Rect {
+	t.Helper()
+	r, ok := tt.Find(text)
+	if !ok {
+		t.Fatalf("no %q on screen; texts: %q", text, tt.Texts())
+	}
+	return r
+}
+
+// scanSlotWidth measures the scan label slot in a locale, through a
+// throwaway view: the slot is sized from the localized labels, so a
+// test cannot hard-code it.
+func scanSlotWidth(t *testing.T, locale string) (slot, gap float32) {
+	t.Helper()
+	tt := ui.NewTester(func(c *ui.Context) {
+		slot = scanLabelSlotWidth(c)
+		gap = c.Theme().Space(1.5) // the button's icon-to-label gap
+		ui.Text(c, "x")
+	}, 400, 200)
+	tt.SetLocale(locale)
+	tt.Frame()
+	if slot <= 0 {
+		t.Fatalf("scan label slot in %q measured %v", locale, slot)
+	}
+	return slot, gap
+}
+
+// TestScanBusyStateDoesNotShiftThePage is the layout-shift regression
+// test for clicking Scan Again: the button's own box, its toolbar
+// neighbors, the shared count beside the scan caption, and the rows
+// below must keep identical bounds idle, busy, showing the result,
+// and after the result fades. The busy label must also sit exactly
+// where the fixed-width slot puts it — the same slot the idle label
+// occupies — so the icon and label do not jump sideways inside the
+// button when the wording changes.
+func TestScanBusyStateDoesNotShiftThePage(t *testing.T) {
+	for _, size := range [][2]int{{1474, 1070}, {860, 620}, {640, 460}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			app, _, held := scanViewApp(t)
+			tt := ui.NewTester(app.view, size[0], size[1])
+			neighbors := []string{"Find a printer", "Show virtual printers", epson, pdf, "Destinations"}
+			idle := map[string]ui.Rect{}
+			for _, name := range neighbors {
+				idle[name] = boundsOf(t, tt, name)
+			}
+			idleButton := scanButtonInfo(t, tt, "Scan Again").Bounds
+			idleCount := boundsOf(t, tt, "1 of 2 shared")
+			if idleButton.H != scanButtonHeight || idleButton.Y != idle["Find a printer"].Y {
+				t.Fatalf("scan button %v does not match the toolbar row height at %v", idleButton, idle["Find a printer"])
+			}
+
+			if err := tt.Click("Scan Again"); err != nil {
+				t.Fatal(err)
+			}
+			if got := scanButtonInfo(t, tt, "Scanning for printers").Bounds; got != idleButton {
+				t.Fatalf("scan button moved: %v -> %v", idleButton, got)
+			}
+			for _, name := range neighbors {
+				if got := boundsOf(t, tt, name); got != idle[name] {
+					t.Errorf("%q moved while scanning: %v -> %v", name, idle[name], got)
+				}
+			}
+			if got := boundsOf(t, tt, "1 of 2 shared"); got != idleCount {
+				t.Errorf("shared count moved when the scan caption appeared: %v -> %v", idleCount, got)
+			}
+			if size[0] >= widePrintersWidth {
+				slot, gap := scanSlotWidth(t, "en")
+				label := boundsOf(t, tt, "Scanning…")
+				// Centered icon+gap+slot group: the label starts
+				// after the icon and the button's gap, at the same x
+				// the idle label's slot starts.
+				wantX := idleButton.X + (scanButtonWideWidth-(scanIconSize+gap+slot))/2 + scanIconSize + gap
+				if label.X != wantX || label.W != slot {
+					t.Errorf("busy label at %v, want x %v width %v (the idle label's slot)", label, wantX, slot)
+				}
+			}
+
+			completeScan(tt, held)
+			tt.Advance(scanMinBusy)
+			if got := boundsOf(t, tt, "3 of 3 shared"); got != idleCount {
+				t.Errorf("shared count moved when it gained a printer: %v -> %v", idleCount, got)
+			}
+			if got := boundsOf(t, tt, epson); got != idle[epson] {
+				t.Errorf("first row moved when the result showed: %v -> %v", idle[epson], got)
+			}
+			tt.Advance(scanResultVisible)
+			if got := boundsOf(t, tt, "3 of 3 shared"); got != idleCount {
+				t.Errorf("shared count moved when the result faded: %v -> %v", idleCount, got)
+			}
+			if got := boundsOf(t, tt, epson); got != idle[epson] {
+				t.Errorf("first row moved when the result faded: %v -> %v", idle[epson], got)
+			}
+		})
+	}
+}
+
+// TestScanLabelSlotFitsLongLocales checks a locale whose idle label
+// is wider than the button's inner width: the slot caps at the inner
+// width, the label ellipsizes inside it, and the busy label still
+// starts at the slot's x instead of re-centering.
+func TestScanLabelSlotFitsLongLocales(t *testing.T) {
+	app, _, _ := scanViewApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.SetLocale("fr")
+	tt.Frame()
+	button := scanButtonInfo(t, tt, "Rechercher à nouveau").Bounds
+	if err := tt.Click("Rechercher à nouveau"); err != nil {
+		t.Fatal(err)
+	}
+	if got := scanButtonInfo(t, tt, "Recherche des imprimantes").Bounds; got != button {
+		t.Fatalf("fr scan button moved: %v -> %v", button, got)
+	}
+	slot, gap := scanSlotWidth(t, "fr")
+	label := boundsOf(t, tt, "Recherche…")
+	wantX := button.X + (scanButtonWideWidth-(scanIconSize+gap+slot))/2 + scanIconSize + gap
+	if label.X != wantX || label.W != slot {
+		t.Errorf("fr busy label at %v, want x %v width %v", label, wantX, slot)
+	}
+	if label.X+label.W > button.X+button.W {
+		t.Errorf("fr busy label %v escapes the button %v", label, button)
+	}
+}

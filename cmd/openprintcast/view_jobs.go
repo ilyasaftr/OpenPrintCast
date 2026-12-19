@@ -30,18 +30,33 @@ const (
 // Jobs table metrics: from wideJobsWidth the table also shows User and
 // Pages and gives Printer more room.
 const (
-	wideJobsWidth         = 840 // the wide columns leave Document about 100 wide here
-	jobsRowHeight         = 36
-	jobReceivedWidth      = 172 // fits "Yesterday, 12:38 AM" and its longer German and Indonesian forms
-	jobReceivedNarrow     = 152 // fits the widest narrow-layout date, "2025年10月22日", with room for wider CJK fallback fonts
-	jobUserWidth          = 80
-	jobPrinterWidth       = 190
-	jobPrinterWideWidth   = 150
-	jobPagesWidth         = 72
-	jobStatusWidth        = 148
-	jobDetailsWidth       = 88
-	jobStatusIconSize     = 16
-	clearFinishedIconSize = 16
+	wideJobsWidth = 840 // the wide columns leave Document about 100 wide here
+	jobsRowHeight = 36
+	// jobsCompactRowHeight is every compact row's height, tall enough
+	// for the status line plus the reason line under it (and the
+	// Cancel button). It is fixed for all rows: a job gaining or
+	// losing its inline reason, or finishing and losing Cancel, must
+	// not change its row's height and push the rows below it.
+	jobsCompactRowHeight = 52
+	jobReceivedWidth     = 172 // fits "Yesterday, 12:38 AM" and its longer German and Indonesian forms
+	jobReceivedNarrow    = 152 // fits the widest narrow-layout date, "2025年10月22日", with room for wider CJK fallback fonts
+	jobUserWidth         = 80
+	jobPrinterWidth      = 190
+	jobPrinterWideWidth  = 150
+	jobPagesWidth        = 72
+	jobStatusWidth       = 148
+	// jobStatusCellWidth is the status column's content width (the
+	// table pads cells by 10 a side); the inline reason truncates
+	// to it.
+	jobStatusCellWidth = jobStatusWidth - 20
+	// jobStatusLabelSlotWidth is the symbol-and-label slot while a
+	// job is in flight, so Cancel after it lands at one x whatever
+	// the label's width (Pending vs Printing, per locale). Finished
+	// jobs have no Cancel and keep their label's natural width.
+	jobStatusLabelSlotWidth = 84
+	jobDetailsWidth         = 88
+	jobStatusIconSize       = 16
+	clearFinishedIconSize   = 16
 )
 
 // statusColor is the tint of a job's status symbol; the label next to it
@@ -104,7 +119,9 @@ func (a *bridgeApp) jobsTable(c *ui.Context, jobs []core.JobEntry) {
 	times := jobTimes{now: a.currentTime(), dates: newCLDRDates(c.Locale(), c.Region()), layouts: fullTimeLayouts}
 	a.jobsList.RowHeight = jobsRowHeight
 	if compact {
-		a.jobsList.RowHeight = 0 // rows with a reason under their status are taller
+		// Fixed, not content-sized: the reason line's space is
+		// reserved in every row (see jobsCompactRowHeight).
+		a.jobsList.RowHeight = jobsCompactRowHeight
 		times.layouts = compactTimeLayouts
 	}
 	ui.Column(c).Grow(1).Radius(groupRadius).Border(hairline, t.Border).Clip().Children(func() {
@@ -188,11 +205,14 @@ func showsReasonInline(compact bool, job core.JobEntry) bool {
 
 // jobStatusCell pairs the status symbol with its label, and offers Cancel
 // while the job is still in flight. A reason shown inline sits under them.
+// While in flight the label sits in a fixed-width slot, so Cancel after
+// it lands at one x: label widths differ per status (and locale), and
+// the button must not slide sideways when Pending becomes Printing.
 func (a *bridgeApp) jobStatusCell(c *ui.Context, job core.JobEntry, compact bool) {
 	inline := showsReasonInline(compact, job)
-	ui.Column(c).Gap(captionTextGap).Children(func() {
+	ui.Column(c).Gap(captionTextGap).Width(jobStatusCellWidth).Children(func() {
 		ui.Row(c).Gap(statusCellGap).Children(func() {
-			jobStatusLabel(c, job, !inline)
+			jobStatusLabel(c, job, !inline, jobInFlight(job.Status))
 			if jobInFlight(job.Status) && iconButton(c, closeIcon, "Cancel job "+jobDocument(job.Filename), "Cancel this job") {
 				c.Toast(localizedJobToast(c.Locale(), a.cancelJob(job)))
 			}
@@ -206,12 +226,17 @@ func (a *bridgeApp) jobStatusCell(c *ui.Context, job core.JobEntry, compact bool
 // jobStatusLabel is the status symbol and label; the job's reason, when it
 // has one and tip is set, is the tooltip (the label names the element for
 // assistive technology, which reads the tooltip as its description). tip is
-// off when the reason is already shown as text beside it.
-func jobStatusLabel(c *ui.Context, job core.JobEntry, tip bool) {
+// off when the reason is already shown as text beside it. slot fixes the
+// row to jobStatusLabelSlotWidth (in-flight jobs, anchoring Cancel).
+func jobStatusLabel(c *ui.Context, job core.JobEntry, tip, slot bool) {
 	label, _ := jobStatus(job.Status)
-	row := ui.Row(c).Gap(statusCellGap).Shrink(0).Children(func() {
-		ui.Icon(c, jobStatusIcon(job.Status)).FontSize(jobStatusIconSize).TextColor(statusColor(c.Theme(), job.Status))
-		translatedText(c, label).SingleLine()
+	row := ui.Row(c).Gap(statusCellGap).Shrink(0)
+	if slot {
+		row = row.Width(jobStatusLabelSlotWidth)
+	}
+	row.Children(func() {
+		ui.Icon(c, jobStatusIcon(job.Status)).FontSize(jobStatusIconSize).TextColor(statusColor(c.Theme(), job.Status)).Shrink(0)
+		translatedText(c, label).SingleLine().MinWidth(0).Shrink(1)
 	})
 	if tip && job.Reason != "" {
 		row.Label(label).Tooltip(job.Reason)

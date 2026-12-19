@@ -36,6 +36,24 @@ func (a *bridgeApp) compatibilityOf(p *core.PrinterInfo) (compatState, []string)
 	return compatReady, nil
 }
 
+// compatibilityReserved reports whether a printer's row reserves the
+// warning line's space before the verdict arrives. Only a shared
+// printer can carry the warning, and its verdict is checked
+// asynchronously, so the row holds the slot from the start instead
+// of pushing every row below it when the warning lands. The slot is
+// held whether sharing is on or off: reserving it only while shared
+// shrank the row on toggle-off and moved the switch itself up under
+// the pointer.
+func compatibilityReserved(p *core.PrinterInfo) bool {
+	return !p.IsFolderDestination()
+}
+
+// compatibilitySlotHeight is the warning line's height in the current
+// locale: one caption line.
+func compatibilitySlotHeight(c *ui.Context) float32 {
+	return captionLineHeight(c, compatRowLine)
+}
+
 // compatibilityNote is the warning line of a printer row, or nil when the
 // row needs none: only a shared printer whose driver leaves out something
 // IPP/2.0 needs gets one, because sharing off advertises nothing.

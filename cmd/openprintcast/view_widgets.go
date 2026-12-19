@@ -59,6 +59,47 @@ const (
 	emptyStateBodyWidth = 420
 )
 
+// Button chrome: the toolkit pads a button by 14 on each side and 6
+// above and below, and a secondary button's hairline border adds 2 to
+// each dimension that a primary button (no border) does not have. A
+// button whose label or primary/secondary role changes with state
+// (Pause/Resume, the setup and remedy buttons) therefore changes size
+// by itself unless its geometry is pinned: stableButtonWidth and
+// stableButtonHeight give every state the widest label's size, in the
+// current locale and font, so neighbors never move.
+const (
+	buttonChromeWidth  = 30 // 2*14 padding + 2 border
+	buttonChromeHeight = 14 // 2*6 padding + 2 border
+	iconButtonWidth    = 38
+)
+
+// measuredTextWidth is the widest of texts as the theme draws them, at
+// the given weight (0: regular). It reserves label slots whose text
+// changes width with state: the status pill, a tab going semibold.
+func measuredTextWidth(c *ui.Context, weight int, texts ...string) float32 {
+	var widest float32
+	for _, text := range texts {
+		if w, _ := c.MeasureText(0, ui.Span{Text: text, Weight: weight}); w > widest {
+			widest = w
+		}
+	}
+	return widest
+}
+
+// stableButtonWidth fits the widest of the already-localized labels a
+// button can show, chrome included.
+func stableButtonWidth(c *ui.Context, labels ...string) float32 {
+	return measuredTextWidth(c, 0, labels...) + buttonChromeWidth
+}
+
+// stableButtonHeight is one line of button text plus its chrome: the
+// secondary button's natural height, which a primary button is pinned
+// to so swapping roles does not resize it by the border's 2.
+func stableButtonHeight(c *ui.Context) float32 {
+	_, h := c.MeasureText(0, ui.Span{Text: "Ag"})
+	return h + buttonChromeHeight
+}
+
 // levelColor maps a severity to a theme color; it is always shown next to
 // a text label, never alone.
 func levelColor(t *ui.Theme, l level) ui.Color {
@@ -192,7 +233,11 @@ func infoButton(c *ui.Context, label, tip string) bool {
 func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) bool {
 	clicked := false
 	ui.Toolbar(c, func() {
-		clicked = ui.Button(c, "").Label(localize(c.Locale(), label)).Tooltip(localize(c.Locale(), tip)).Children(func() {
+		// Pinned size: the toolbar button's natural box depends on
+		// its padding and the icon, and a row of controls must not
+		// resize around it when a neighbor appears or changes.
+		clicked = ui.Button(c, "").Label(localize(c.Locale(), label)).Tooltip(localize(c.Locale(), tip)).
+			Size(iconButtonWidth, stableButtonHeight(c)).Children(func() {
 			ui.Icon(c, icon).FontSize(iconButtonIconSize)
 		}).Clicked()
 	}).Shrink(0)
@@ -206,9 +251,14 @@ func emptyState(c *ui.Context, icon *ui.SVG, title, body string, action func()) 
 		iconTileSized(c, icon, tileGray, emptyStateIconSize)
 		translatedText(c, title).FontSize(titleFontSize).Bold().Margin(controlGap, 0, 0, 0)
 		translatedText(c, body).TextColor(c.Theme().TextMuted).MaxWidth(emptyStateBodyWidth).TextAlign(ui.Center)
-		if action != nil {
-			groupSpacer(c)
-			action()
-		}
+		// The action's slot is always reserved, spacer included:
+		// the column is centered, so an action appearing (or
+		// going) would otherwise move the icon, title and body.
+		groupSpacer(c)
+		ui.Box(c).MinHeight(stableButtonHeight(c)).Center().Children(func() {
+			if action != nil {
+				action()
+			}
+		})
 	})
 }

@@ -34,6 +34,14 @@ ships without notes.
 
 ### Fixed
 
+- The window no longer shifts around as state changes: the Scan
+  Again button keeps its icon and label in place while scanning, the
+  scanning caption, shared count, ink levels and compatibility
+  warnings reserve their space instead of pushing printer rows, job
+  rows keep one height when a job fails or finishes, the status pill,
+  tabs and badges, banners, settings rows and the update row keep
+  their geometry across states, and buttons no longer resize when
+  they change label, role or busy state.
 - Thermal label printers: a full-bleed 100x150mm or 4x6in page now
   prints at 1:1 instead of shrinking by the printable margins, a
   leftover driver scaling percentage is reset to 100%, 4x6in and
@@ -50,7 +58,13 @@ ships without notes.
   actual error instead of asking you to run setup as administrator.
   Repairing over an existing service no longer fails locking down the
   machine-wide settings folder when its files are owned by the service
-  account.
+  account, or setting its recovery actions ("set recovery actions:
+  Access is denied" left the service stopped after setup). Enabling
+  the service from the app while it is sharing standalone now hands
+  port 631 over in sync instead of the service failing with "port
+  already in use" against the app: standalone sharing stops first,
+  resumes if setup fails or is cancelled, and the handover retry no
+  longer flashes a port-conflict warning.
 - `serve --headless` debugging no longer writes printer discovery into
   the machine-wide service settings unless `--service` is given, the
   `printers` command now lists the Print to Folder destination, and an

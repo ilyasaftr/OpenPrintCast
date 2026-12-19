@@ -79,11 +79,20 @@ func (a *bridgeApp) settingsSidebar(c *ui.Context, sections []settingsSection) {
 func (a *bridgeApp) settingsSidebarItem(c *ui.Context, s settingsSection, marked bool) {
 	label := localize(c.Locale(), s.label)
 	item := ui.SidebarItem(c, s.id, s.icon, label)
-	if !marked {
+	if s.id != sectionUpdates {
 		return
 	}
-	item.Label(tabAccessibleName(tabItem{label: label, badge: 1, badgeName: localizedBadgeName(c.Locale(), updateBadgeName)})).Children(func() {
-		countBadge(c, 1)
+	// The badge slot is reserved whether or not an update is on offer:
+	// the badge appearing must not shrink or move the Updates label.
+	if marked {
+		item.Label(tabAccessibleName(tabItem{label: label, badge: 1, badgeName: localizedBadgeName(c.Locale(), updateBadgeName)}))
+	}
+	item.Children(func() {
+		if marked {
+			countBadge(c, 1)
+		} else {
+			ui.Box(c).Size(badgeSize, badgeSize).Shrink(0)
+		}
 	})
 }
 

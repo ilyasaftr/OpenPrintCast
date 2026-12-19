@@ -15,6 +15,16 @@ import (
 const (
 	dpiStep       = 10
 	dpiFieldWidth = 120
+	// languageSelectWidth fits the longest language label ("Naijá
+	// (Nigerian Pidgin)"): the select keeps one width whatever is
+	// chosen, so its leading edge and the text column beside it
+	// never move when the selection changes.
+	languageSelectWidth = 200
+	// notifyDetailMinHeight reserves two caption lines for the
+	// notification detail: the blocked/unsupported wording wraps to
+	// a second line where the normal wording fits on one, and the
+	// groups below must not move when that state changes.
+	notifyDetailMinHeight = 34
 )
 
 // Printing group wording for the supply-level switch.
@@ -73,7 +83,7 @@ func (a *bridgeApp) languageGroup(c *ui.Context) {
 	listGroupInset(c, settingInset, func() {
 		settingRow(c, "Language", "Choose the language used by OpenPrintCast.", func() {
 			selected := localize(c.Locale(), languageChoiceLabel(a.cfg.Language))
-			if ui.Select(c, &selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).Changed() {
+			if ui.Select(c, &selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).Width(languageSelectWidth).Changed() {
 				a.changeLanguage(languageIDForLabel(c.Locale(), selected))
 			}
 		})
@@ -109,7 +119,10 @@ func (a *bridgeApp) qualityControl(c *ui.Context) {
 func (a *bridgeApp) notificationsGroup(c *ui.Context) {
 	groupHeader(c, "Notifications", nil)
 	listGroupInset(c, settingInset, func() {
-		settingRow(c, notifyOnFailureLabel, localizedNotifyDetail(c.Locale(), a.notifyHealth), func() {
+		settingRowDetails(c, notifyOnFailureLabel, func() {
+			captionText(c, localizedNotifyDetail(c.Locale(), a.notifyHealth), c.Theme().TextMuted).
+				MinHeight(notifyDetailMinHeight)
+		}, func() {
 			if ui.Switch(c, &a.cfg.NotifyOnFailure).Label(localize(c.Locale(), notifyOnFailureLabel)).Changed() {
 				a.notifyOnFailureChanged()
 			}
