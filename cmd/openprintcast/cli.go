@@ -240,7 +240,7 @@ func cliStatus(args []string, env cliEnv) int {
 		}
 	}
 	cfg := loadConfig(paths.Config)
-	printers := discoverPrinters(localOnlyBackend{Backend: env.backend()}, env.host(), cfg.Printers)
+	printers := discoverPrinters(newLocalOnlyBackend(env.backend()), env.host(), cfg.Printers)
 	shared := 0
 	for _, p := range printers {
 		if p.Enabled {
@@ -463,7 +463,7 @@ func cliDoctor(args []string, env cliEnv) int {
 		add("log directory", true, paths.LogDir)
 	}
 	cfg := loadConfig(paths.Config)
-	printers := discoverPrinters(localOnlyBackend{Backend: env.backend()}, env.host(), cfg.Printers)
+	printers := discoverPrinters(newLocalOnlyBackend(env.backend()), env.host(), cfg.Printers)
 	shared := 0
 	for _, p := range printers {
 		if p.Enabled {

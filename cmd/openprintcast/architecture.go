@@ -59,4 +59,5 @@ var (
 	serviceDataDir                = engine.ServiceDataDir
 	dataPathsFor                  = engine.PathsFor
 	importPendingPath             = engine.ImportPendingPath
+	newLocalOnlyBackend           = engine.NewLocalOnlyBackend
 )

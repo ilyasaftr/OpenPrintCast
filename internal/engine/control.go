@@ -87,9 +87,9 @@ func (e *Engine) SetPrinterShared(name string, shared bool) error {
 		if e.printers[i].WindowsName == name || e.printers[i].ID == name {
 			e.printers[i].Enabled = shared
 			e.publishPrintersLocked()
-			e.persistPrintersLocked()
+			err := e.persistPrintersLocked()
 			e.emit(ipc.Event{Event: "printers"})
-			return nil
+			return persistError(err)
 		}
 	}
 	return &ipc.Error{Code: "not_found", Message: fmt.Sprintf("no printer named %q", name)}
@@ -98,7 +98,7 @@ func (e *Engine) SetPrinterShared(name string, shared bool) error {
 // applyPrinterEntries replaces the per-printer customisation (share
 // toggles, AirPrint names, locations, virtual overrides) from a client,
 // matched by Windows name, then republishes and persists.
-func (e *Engine) ApplyPrinterEntries(entries []core.PrinterEntry) {
+func (e *Engine) ApplyPrinterEntries(entries []core.PrinterEntry) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.clearImportPendingLocked()
@@ -113,8 +113,9 @@ func (e *Engine) ApplyPrinterEntries(entries []core.PrinterEntry) {
 	}
 	e.invalidateCompat()
 	e.publishPrintersLocked()
-	e.persistPrintersLocked()
+	err := e.persistPrintersLocked()
 	e.emit(ipc.Event{Event: "printers"})
+	return persistError(err)
 }
 
 // applyConfigPatch merges a patch into the engine config, applies the
@@ -157,15 +158,21 @@ func (e *Engine) ApplyConfigPatch(patch ipc.ConfigPatch) error {
 		ApplyReadSupplyLevels(e.backend, *cfg)
 	}
 	var historyErr error
-	if patch.KeepJobHistory != nil && *patch.KeepJobHistory != cfg.KeepJobHistory {
-		cfg.KeepJobHistory = *patch.KeepJobHistory
-		if e.history != nil {
-			e.history.SetEnabled(cfg.KeepJobHistory)
-			if !cfg.KeepJobHistory {
-				historyErr = e.history.Clear()
-				if historyErr != nil {
-					slog.Default().With("component", "history").Warn("could not erase job history", "err", historyErr)
-				}
+	if patch.KeepJobHistory != nil {
+		if *patch.KeepJobHistory != cfg.KeepJobHistory {
+			cfg.KeepJobHistory = *patch.KeepJobHistory
+			if e.history != nil {
+				e.history.SetEnabled(cfg.KeepJobHistory)
+			}
+		}
+		// An explicit disable always attempts erasure, even when the
+		// setting is already off: a previous Clear may have failed
+		// after the setting saved, and this request is the retry.
+		// Clearing an absent file is a no-op success.
+		if !*patch.KeepJobHistory && e.history != nil {
+			historyErr = e.history.Clear()
+			if historyErr != nil {
+				slog.Default().With("component", "history").Warn("could not erase job history", "err", historyErr)
 			}
 		}
 	}
@@ -184,14 +191,31 @@ func (e *Engine) ApplyConfigPatch(patch ipc.ConfigPatch) error {
 		}
 	}
 	e.publishPrintersLocked()
-	e.persistPrintersLocked()
+	persistErr := e.persistPrintersLocked()
 	e.emit(ipc.Event{Event: "config"})
+	if historyErr != nil && persistErr != nil {
+		// Both halves of the request failed; say so in one error
+		// rather than hiding either behind the other.
+		return &ipc.Error{Code: "persist_failed", Message: fmt.Sprintf(
+			"change applied but could not be saved and will be lost on restart: %v; erasing the stored job history also failed: %v",
+			persistErr, historyErr)}
+	}
 	if historyErr != nil {
 		// The setting saved; only erasing the stored file failed, and
 		// the client must be able to say so.
 		return &ipc.Error{Code: "history_clear_failed", Message: historyErr.Error()}
 	}
-	return nil
+	return persistError(persistErr)
+}
+
+// persistError reports a mutation that is live in memory but did not
+// reach the config file, so it would silently revert on restart. The
+// caller must be able to tell the user instead of reporting success.
+func persistError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &ipc.Error{Code: "persist_failed", Message: "change applied but could not be saved and will be lost on restart: " + err.Error()}
 }
 
 // setConfigKey applies one `config set key value` from the CLI. Keys use
@@ -206,15 +230,15 @@ func (e *Engine) SetConfigKey(key, value string) error {
 
 // rescan re-enumerates the spooler (Scan Again from a client),
 // overlaying the saved choices, then republishes and persists.
-func (e *Engine) Rescan() []ipc.Printer {
+func (e *Engine) Rescan() ([]ipc.Printer, error) {
 	e.mu.Lock()
 	e.printers = DiscoverPrinters(e.backend, e.host, e.cfg.Printers)
 	e.invalidateCompat()
 	e.publishPrintersLocked()
-	e.persistPrintersLocked()
+	err := e.persistPrintersLocked()
 	e.mu.Unlock()
 	e.emit(ipc.Event{Event: "printers"})
-	return e.StatusSnapshot().Printers
+	return e.StatusSnapshot().Printers, persistError(err)
 }
 
 // cancelJob stops an in-flight job by id.
@@ -373,7 +397,11 @@ func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 		}
 		return e.StatusSnapshot().Printers, nil
 	case "printers.rescan":
-		return e.Rescan(), nil
+		printers, err := e.Rescan()
+		if err != nil {
+			return nil, err
+		}
+		return printers, nil
 	case "printers.set":
 		var p struct {
 			Printers []core.PrinterEntry `json:"printers"`
@@ -381,7 +409,9 @@ func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 		if err := decode(&p); err != nil {
 			return nil, err
 		}
-		e.ApplyPrinterEntries(p.Printers)
+		if err := e.ApplyPrinterEntries(p.Printers); err != nil {
+			return nil, err
+		}
 		return e.StatusSnapshot().Printers, nil
 	case "config.import_legacy":
 		var imported ipc.LegacyImport

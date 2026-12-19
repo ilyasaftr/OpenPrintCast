@@ -100,7 +100,7 @@ func New(opts Options) *Engine {
 		backend = winspool.NewSystemBackend()
 	}
 	if opts.LocalOnly {
-		backend = LocalOnlyBackend{Backend: backend}
+		backend = NewLocalOnlyBackend(backend)
 	}
 	host := opts.Host
 	if host == "" {
@@ -137,8 +137,8 @@ func New(opts Options) *Engine {
 	}
 	if opts.WorkerExe != "" {
 		shared.SetSpooler(workerSpooler{
-			Backend:    backend,
-			supervisor: &renderSupervisor{exe: opts.WorkerExe, timeout: opts.WorkerTimeout},
+			backendForwarder: backendForwarder{backend: backend},
+			supervisor:       &renderSupervisor{exe: opts.WorkerExe, timeout: opts.WorkerTimeout},
 			settings: func() workerSpec {
 				cfg := e.Config()
 				return workerSpec{
@@ -224,16 +224,22 @@ func (e *Engine) SharedPrinterCount() int {
 }
 
 // persistPrinters writes the discovered per-printer customisation back to
-// the config file, keyed by Windows name, mirroring the tray. A failure
-// is only logged: serving must not depend on it.
+// the config file, keyed by Windows name, mirroring the tray. Startup
+// discovery is best-effort, so a failure is only logged: serving must
+// not depend on it. User-requested mutations use persistPrintersLocked
+// and return the failure to their caller instead.
 func (e *Engine) persistPrinters() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.persistPrintersLocked()
+	if err := e.persistPrintersLocked(); err != nil {
+		slog.Default().With("component", "config").Warn("could not persist printers", "path", e.paths.Config, "err", err)
+	}
 }
 
-// persistPrintersLocked is persistPrinters with e.mu already held.
-func (e *Engine) persistPrintersLocked() {
+// persistPrintersLocked is persistPrinters with e.mu already held. The
+// live config is updated either way; the error reports that the file
+// did not follow, so the change would not survive a restart.
+func (e *Engine) persistPrintersLocked() error {
 	entries := make([]core.PrinterEntry, 0, len(e.printers))
 	for _, p := range e.printers {
 		entries = append(entries, core.PrinterEntry{
@@ -245,23 +251,27 @@ func (e *Engine) persistPrintersLocked() {
 		})
 	}
 	e.cfg.Printers = entries
-	if err := e.cfg.SaveConfig(e.paths.Config); err != nil {
-		slog.Default().With("component", "config").Warn("could not persist printers", "path", e.paths.Config, "err", err)
-	}
+	return e.cfg.SaveConfig(e.paths.Config)
 }
 
 // LocalOnlyBackend hides per-user printer connections from discovery:
 // descriptors the spooler marks remote are connections to another print
 // server, owned by a signed-in user, and must not be shared from
-// Session 0. Everything else passes through to the wrapped backend, so
-// capability probes (color, duplex, supplies) keep working.
+// Session 0. Everything else passes through to the wrapped backend
+// (see backendForwarder), so capability probes (color, duplex,
+// orientation, supplies) and the settings setters keep working.
 type LocalOnlyBackend struct {
-	winspool.Backend
+	backendForwarder
+}
+
+// NewLocalOnlyBackend wraps backend with local-only discovery.
+func NewLocalOnlyBackend(backend winspool.Backend) LocalOnlyBackend {
+	return LocalOnlyBackend{backendForwarder{backend: backend}}
 }
 
 // ListPrinters returns only machine-wide local queues.
 func (b LocalOnlyBackend) ListPrinters() []winspool.PrinterDescriptor {
-	all := b.Backend.ListPrinters()
+	all := b.backend.ListPrinters()
 	local := make([]winspool.PrinterDescriptor, 0, len(all))
 	for _, d := range all {
 		if d.IsRemote {

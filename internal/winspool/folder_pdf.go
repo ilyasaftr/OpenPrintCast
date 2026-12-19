@@ -31,13 +31,30 @@ type folderJob struct {
 	options core.PrintOptions
 	folder  string
 	name    string
+	// stagingDir is a supervisor-owned per-job directory inside
+	// folder, or "" to allocate one here. See stagedPDF.
+	stagingDir string
 }
 
 // SpoolFolderJobContext saves a document as a PDF file in folder. It needs no
 // Windows printer, so it works on every platform. The file is named after
 // jobName and appears in folder only once complete.
 func (b SystemBackend) SpoolFolderJobContext(ctx context.Context, data []byte, mime string, options core.PrintOptions, folder, jobName string) error {
-	job := folderJob{data: data, mime: canonicalMIME(mime), options: options, folder: folder, name: jobName}
+	return b.spoolFolderJob(ctx, data, mime, options, folder, jobName, "")
+}
+
+// SpoolFolderJobStagedContext is SpoolFolderJobContext staging its
+// output in stagingDir, a per-job directory inside folder owned by
+// the caller. A supervising parent that may kill this process
+// mid-write uses it so it can remove the partial output itself; the
+// published file still lands in folder and is never the caller's to
+// remove.
+func (b SystemBackend) SpoolFolderJobStagedContext(ctx context.Context, data []byte, mime string, options core.PrintOptions, folder, jobName, stagingDir string) error {
+	return b.spoolFolderJob(ctx, data, mime, options, folder, jobName, stagingDir)
+}
+
+func (b SystemBackend) spoolFolderJob(ctx context.Context, data []byte, mime string, options core.PrintOptions, folder, jobName, stagingDir string) error {
+	job := folderJob{data: data, mime: canonicalMIME(mime), options: options, folder: folder, name: jobName, stagingDir: stagingDir}
 	if err := job.validate(); err != nil {
 		return err
 	}
@@ -48,6 +65,8 @@ func (j folderJob) validate() error {
 	switch {
 	case !filepath.IsAbs(j.folder):
 		return errors.New("PDF output folder must be an absolute path")
+	case j.stagingDir != "" && filepath.Dir(filepath.Clean(j.stagingDir)) != filepath.Clean(j.folder):
+		return errors.New("PDF staging directory must be inside the output folder")
 	case !needsRasterPath(j.mime):
 		return UnsupportedError("document format cannot be saved as PDF")
 	case len(j.data) == 0:
@@ -65,7 +84,7 @@ func (j folderJob) save(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	staged := &stagedPDF{folder: j.folder}
+	staged := &stagedPDF{folder: j.folder, stagingDir: j.stagingDir}
 	defer staged.discard()
 	if err := j.write(ctx, staged); err != nil {
 		return err
