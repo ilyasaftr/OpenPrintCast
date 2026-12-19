@@ -161,6 +161,40 @@ func repairStepFor(presence servicePresence) repairStep {
 	}
 }
 
+// dataAccessLevel is how much access a principal gets to the
+// machine-wide data directory. The Windows controller maps these to
+// file access masks; keeping the plan here makes it unit-testable.
+type dataAccessLevel int
+
+const (
+	dataAccessRead dataAccessLevel = iota
+	dataAccessModify
+	dataAccessFull
+)
+
+// dataAccessGrant is one principal's access to the service data
+// directory and, by inheritance, everything under it.
+type dataAccessGrant struct {
+	Account string
+	Level   dataAccessLevel
+}
+
+// serviceDataGrants is the lockdown plan for
+// %ProgramData%\OpenPrintCast: full for SYSTEM and Administrators,
+// modify for the virtual service account (it writes config and logs),
+// read for other local users (the tray's Open Log). No other
+// principal, and no inherited entries, so a local user cannot
+// pre-create or rewrite the config the service trusts. Order is
+// stable so tests and error messages can rely on it.
+func serviceDataGrants() []dataAccessGrant {
+	return []dataAccessGrant{
+		{Account: "SYSTEM", Level: dataAccessFull},
+		{Account: "Administrators", Level: dataAccessFull},
+		{Account: serviceAccount, Level: dataAccessModify},
+		{Account: "Users", Level: dataAccessRead},
+	}
+}
+
 // pollServiceGone calls probe until it reports the service absent,
 // sleeping between attempts. It returns the last presence seen so the
 // caller can say precisely what is still blocking creation.

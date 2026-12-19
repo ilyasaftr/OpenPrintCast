@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -41,6 +42,11 @@ type cliEnv struct {
 	// ipc dials the running engine for control commands; nil (tests)
 	// means no engine is reachable.
 	ipc func(timeout time.Duration) (*ipcClient, error)
+	// setupLog records a service install/repair outcome with its
+	// error detail; nil in tests. The tray runs repair elevated and
+	// hidden, so without this the toast failure has no recorded
+	// reason anywhere the user can read.
+	setupLog func(action string, code int, detail string)
 }
 
 // defaultCLIEnv wires the production dependencies.
@@ -59,6 +65,7 @@ func defaultCLIEnv() cliEnv {
 			return nil
 		},
 		ipc:          dialIPC,
+		setupLog:     logServiceSetup,
 		paths:        dataPathsFor,
 		host:         bridgenet.HostLabel,
 		importConfig: importUserConfigForService,
@@ -541,15 +548,41 @@ func newestLogFile(dir string) (string, error) {
 	return candidates[0].path, nil
 }
 
+// logServiceSetup writes a service install/repair outcome to the
+// machine-wide log, where the tray user can read it (Users have read
+// on the data dir). The elevated setup child is hidden, so this is
+// the only place its failure reason survives.
+func logServiceSetup(action string, code int, detail string) {
+	logs := startLoggingAt(serviceDataPaths().LogDir)
+	defer func() { _ = logs.Close() }()
+	if code == exitOK {
+		componentLogger(componentApp).Info("service setup finished", "action", action)
+		return
+	}
+	componentLogger(componentApp).Error("service setup failed",
+		"action", action, "exit_code", code, "detail", strings.TrimSpace(detail))
+}
+
 func cliService(args []string, env cliEnv) int {
 	if len(args) == 0 {
 		return usageError(env, "service install|uninstall|start|stop|repair|status")
 	}
 	switch args[0] {
-	case "install":
-		return cliServiceInstall(env)
-	case "repair":
-		return cliServiceRepair(env)
+	case "install", "repair":
+		// Tee stderr so the failure reason reaches the log file as
+		// well as the terminal or installer's captured output.
+		var detail bytes.Buffer
+		env.errOut = io.MultiWriter(env.errOut, &detail)
+		var code int
+		if args[0] == "install" {
+			code = cliServiceInstall(env)
+		} else {
+			code = cliServiceRepair(env)
+		}
+		if env.setupLog != nil {
+			env.setupLog(args[0], code, detail.String())
+		}
+		return code
 	case "uninstall":
 		return cliServiceAction(env, "uninstalled", env.service.Uninstall)
 	case "start":

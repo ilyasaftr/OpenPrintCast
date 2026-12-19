@@ -36,6 +36,9 @@ ships without notes.
   Windows only for the rights they need (so status works without
   administrator rights), and a failed service install now shows the
   actual error instead of asking you to run setup as administrator.
+  Repairing over an existing service no longer fails locking down the
+  machine-wide settings folder when its files are owned by the service
+  account.
 
 ### Security
 

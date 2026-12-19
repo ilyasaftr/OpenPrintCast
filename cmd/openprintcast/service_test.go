@@ -92,3 +92,33 @@ func TestPollServiceGone(t *testing.T) {
 		t.Errorf("stuck: presence=%d err=%v calls=%d", presence, err, calls)
 	}
 }
+
+func TestServiceDataGrants(t *testing.T) {
+	want := []dataAccessGrant{
+		{Account: "SYSTEM", Level: dataAccessFull},
+		{Account: "Administrators", Level: dataAccessFull},
+		{Account: serviceAccount, Level: dataAccessModify},
+		{Account: "Users", Level: dataAccessRead},
+	}
+	got := serviceDataGrants()
+	if len(got) != len(want) {
+		t.Fatalf("grants = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("grant %d = %v, want %v", i, got[i], want[i])
+		}
+	}
+	// The anti-tamper invariant: nobody below Administrators/SYSTEM
+	// gets full access, and Users never write, so a local user cannot
+	// rewrite the config the service trusts.
+	for _, grant := range got {
+		if grant.Level == dataAccessFull &&
+			grant.Account != "SYSTEM" && grant.Account != "Administrators" {
+			t.Errorf("%s has full access to service data", grant.Account)
+		}
+		if grant.Account == "Users" && grant.Level != dataAccessRead {
+			t.Errorf("Users level = %v, want read", grant.Level)
+		}
+	}
+}

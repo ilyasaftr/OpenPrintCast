@@ -6,9 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -304,29 +305,166 @@ func (windowsServiceController) Repair(spec serviceSpec) error {
 }
 
 // grantServiceDataAccess creates %ProgramData%\OpenPrintCast and locks
-// it down: owned by Administrators, no inherited entries, full access
-// for SYSTEM and Administrators, modify for the virtual service
-// account, read for other local users (the tray's Open Log). Without
-// this, ProgramData's default ACL lets any local user pre-create the
-// directory or the config file and keep write access to settings the
-// service then trusts, including the Print to Folder destination.
+// it down per serviceDataGrants: owned by Administrators, protected
+// DACL with no inherited entries. Without this, ProgramData's default
+// ACL lets any local user pre-create the directory or the config file
+// and keep write access to settings the service then trusts,
+// including the Print to Folder destination.
+//
+// This uses the security API, not icacls: on repair over an existing
+// lockdown, config.json is owned by the virtual service account with
+// a DACL that denies the elevated admin WRITE_OWNER, and
+// `icacls /setowner /T` fails on it with Access is denied because
+// icacls never enables SeTakeOwnershipPrivilege. Enabling that
+// privilege (plus SeRestorePrivilege, which also grants WRITE_DAC)
+// lets an administrator take ownership of each existing file first,
+// then rewrite its DACL, so repair is idempotent over its own
+// previous lockdown. The walk is preorder: the directory is fixed
+// before its entries are read, and each subdirectory before its own,
+// so a locked-down subtree cannot hide its contents from the walk.
 func grantServiceDataAccess() error {
 	dir := serviceDataDir()
 	if err := os.MkdirAll(dir, configDirMode); err != nil {
 		return fmt.Errorf("create service data dir: %w", err)
 	}
-	steps := [][]string{
-		{dir, "/setowner", "Administrators", "/T", "/Q"},
-		{dir, "/inheritance:r", "/grant:r",
-			"SYSTEM:(OI)(CI)F", "Administrators:(OI)(CI)F",
-			serviceAccount + ":(OI)(CI)M", "Users:(OI)(CI)R",
-			"/T", "/Q"},
+	if err := enablePrivileges("SeTakeOwnershipPrivilege", "SeRestorePrivilege"); err != nil {
+		return fmt.Errorf("lock down %s: enable take-ownership privilege: %w", dir, err)
 	}
-	for _, args := range steps {
-		out, err := exec.Command("icacls", args...).CombinedOutput()
+	adminSID, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return fmt.Errorf("lock down %s: resolve Administrators SID: %w", dir, err)
+	}
+	dacl, err := serviceDataDACL()
+	if err != nil {
+		return fmt.Errorf("lock down %s: build DACL: %w", dir, err)
+	}
+	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("lock down %s (icacls %s): %w: %s",
-				dir, strings.Join(args[1:], " "), err, strings.TrimSpace(string(out)))
+			return fmt.Errorf("lock down %s: read %s: %w", dir, path, err)
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			// Never follow a link out of the data dir; a planted
+			// symlink must not redirect the lockdown (or the
+			// service's trust) at a file elsewhere.
+			return nil
+		}
+		return lockDownPath(dir, path, adminSID, dacl)
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+// lockDownPath sets one path's owner to Administrators, then replaces
+// its DACL with the protected lockdown DACL. Owner first: taking
+// ownership is what grants the right to rewrite a DACL that denies
+// the caller, and the enabled privileges make the owner change itself
+// succeed on service-owned files.
+func lockDownPath(dir, path string, adminSID *windows.SID, dacl *windows.ACL) error {
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION, adminSID, nil, nil, nil); err != nil {
+		return fmt.Errorf("lock down %s: set owner of %s to Administrators: %w", dir, path, err)
+	}
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		nil, nil, dacl, nil); err != nil {
+		return fmt.Errorf("lock down %s: set DACL of %s: %w", dir, path, err)
+	}
+	return nil
+}
+
+// serviceDataDACL builds the lockdown DACL from serviceDataGrants,
+// every grant inheritable by subdirectories and files so anything the
+// service creates later lands inside the same policy.
+func serviceDataDACL() (*windows.ACL, error) {
+	var pinner runtime.Pinner
+	defer pinner.Unpin()
+	entries := make([]windows.EXPLICIT_ACCESS, 0, len(serviceDataGrants()))
+	for _, grant := range serviceDataGrants() {
+		sid, err := sidForAccount(grant.Account)
+		if err != nil {
+			return nil, fmt.Errorf("resolve %s: %w", grant.Account, err)
+		}
+		pinner.Pin(sid)
+		entries = append(entries, windows.EXPLICIT_ACCESS{
+			AccessPermissions: dataAccessMask(grant.Level),
+			AccessMode:        windows.GRANT_ACCESS,
+			Inheritance:       windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+			Trustee: windows.TRUSTEE{
+				TrusteeForm:  windows.TRUSTEE_IS_SID,
+				TrusteeType:  windows.TRUSTEE_IS_GROUP,
+				TrusteeValue: windows.TrusteeValueFromSID(sid),
+			},
+		})
+	}
+	return windows.ACLFromEntries(entries, nil)
+}
+
+// sidForAccount resolves a grant account to a SID, using well-known
+// SIDs where one exists so a renamed built-in group cannot break or
+// redirect the grant.
+func sidForAccount(account string) (*windows.SID, error) {
+	switch account {
+	case "SYSTEM":
+		return windows.CreateWellKnownSid(windows.WinLocalSystemSid)
+	case "Administrators":
+		return windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	case "Users":
+		return windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
+	default:
+		sid, _, _, err := windows.LookupSID("", account)
+		return sid, err
+	}
+}
+
+// dataAccessMask maps a grant level to file access rights. Modify is
+// icacls M: read, write, execute and delete, but not WRITE_DAC or
+// WRITE_OWNER, so the service cannot loosen its own lockdown.
+func dataAccessMask(level dataAccessLevel) windows.ACCESS_MASK {
+	switch level {
+	case dataAccessFull:
+		return windows.GENERIC_ALL
+	case dataAccessModify:
+		return windows.FILE_GENERIC_READ | windows.FILE_GENERIC_WRITE |
+			windows.FILE_GENERIC_EXECUTE | windows.DELETE
+	default:
+		return windows.FILE_GENERIC_READ
+	}
+}
+
+// enablePrivileges turns on named privileges in this process token.
+// Administrators hold SeTakeOwnershipPrivilege and
+// SeRestorePrivilege but disabled; without enabling them, taking
+// ownership of a service-owned file whose DACL denies WRITE_OWNER
+// fails with Access is denied even elevated. A privilege the token
+// does not hold at all (unelevated caller) is left disabled and the
+// later security call fails naming its step, which is the honest
+// error for that caller.
+func enablePrivileges(names ...string) error {
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(),
+		windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token); err != nil {
+		return err
+	}
+	defer token.Close()
+	for _, name := range names {
+		namePtr, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			return err
+		}
+		var luid windows.LUID
+		if err := windows.LookupPrivilegeValue(nil, namePtr, &luid); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		privileges := windows.Tokenprivileges{
+			PrivilegeCount: 1,
+			Privileges: [1]windows.LUIDAndAttributes{
+				{Luid: luid, Attributes: windows.SE_PRIVILEGE_ENABLED},
+			},
+		}
+		if err := windows.AdjustTokenPrivileges(token, false, &privileges, 0, nil, nil); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
 	return nil

@@ -175,9 +175,17 @@ begin
     if Trim(Detail) = '' then
       Detail := 'service repair exited with code ' + IntToStr(ResultCode) + ' and no output.' + #13#10;
     if not WizardSilent() then
-      MsgBox('OpenPrintCast could not install its Windows service, so printers will not be shared.' + #13#10#13#10 + Detail + #13#10 +
-        'Close Services (services.msc) and Task Manager if they are open, then run setup again. ' +
-        'You can also use Repair Service in the app.', mbError, MB_OK);
+    begin
+      MsgBox('OpenPrintCast could not install its Windows service. ' +
+        'The app will still share printers while it is running, but not before anyone signs in.' + #13#10#13#10 + Detail + #13#10 +
+        'Run setup again, or use Install Service in the app.', mbError, MB_OK);
+      // Abort raises a silent exception: setup ends incomplete
+      // without a second "Runtime error" dialog repeating the same
+      // detail the message box just showed.
+      Abort;
+    end;
+    // Silent installs get no message box, so the exception is the
+    // failure signal and carries the detail into the setup log.
     RaiseException('OpenPrintCast service installation failed: ' + Trim(Detail));
   end;
 end;
