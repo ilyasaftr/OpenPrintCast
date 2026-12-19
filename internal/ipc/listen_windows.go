@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 	"unsafe"
 
@@ -41,12 +40,16 @@ func Listen() (net.Listener, error) {
 // dialConn connects to the engine's named pipe and verifies the
 // server process before trusting it. The pipe name is fixed, so any
 // local user could squat it before the service starts and pose as the
-// engine; the ACL on our own pipe does not prevent that. A server is
-// trusted when it is this same executable (headless engine, or the
-// installed tray talking to the installed service), an OpenPrintCast
-// executable under Program Files (a standalone CLI talking to the
-// installed service), or a process running as SYSTEM or the service
-// account. Anything else is refused.
+// engine; the ACL on our own pipe does not prevent that.
+//
+// The primary check is the SCM: the pipe server PID must equal the
+// OpenPrintCast service PID. A non-elevated tray cannot open the
+// service process itself (Session 0, virtual service account: Access
+// is denied), but the default service DACL lets authenticated users
+// query service status, PID included, so this works unelevated.
+// Image-path and token checks remain as fallback for a headless/dev
+// engine with no service installed. Anything unverifiable is refused;
+// Access denied alone never trusts.
 func dialConn(timeout time.Duration) (net.Conn, error) {
 	conn, err := winio.DialPipe(PipeName, &timeout)
 	if err != nil {
@@ -66,47 +69,77 @@ var (
 					NewProc("QueryFullProcessImageNameW")
 )
 
+// serviceName is the SCM name of the engine service; keep in sync
+// with cmd/openprintcast.
+const serviceName = "OpenPrintCast"
+
 func verifyPipeServer(conn net.Conn) error {
 	file, ok := conn.(interface{ Fd() uintptr })
 	if !ok {
-		return fmt.Errorf("ipc pipe server cannot be verified")
+		return fmt.Errorf("ipc pipe server verification failed: pipe handle unavailable")
 	}
 	var pid uint32
 	r1, _, _ := procGetNamedPipeServerProcessID.Call(
 		file.Fd(), uintptr(unsafe.Pointer(&pid)))
 	if r1 == 0 || pid == 0 {
-		return fmt.Errorf("ipc pipe server cannot be verified")
+		return fmt.Errorf("ipc pipe server verification failed: server pid unavailable")
 	}
-	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return fmt.Errorf("ipc pipe server cannot be verified: %w", err)
-	}
-	defer windows.CloseHandle(process)
-	image, err := processImagePath(process)
-	if err != nil {
-		return fmt.Errorf("ipc pipe server cannot be verified: %w", err)
-	}
+	facts := pipeServerFacts{pid: pid, servicePID: serviceProcessID()}
 	if self, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(self); err == nil {
 			self = real
 		}
-		if strings.EqualFold(filepath.Clean(image), filepath.Clean(self)) {
-			return nil
+		facts.self = self
+	}
+	for _, env := range []string{"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"} {
+		if dir := os.Getenv(env); dir != "" {
+			facts.programDirs = append(facts.programDirs, dir)
 		}
 	}
-	if strings.EqualFold(filepath.Base(image), "OpenPrintCast.exe") {
-		for _, env := range []string{"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"} {
-			if dir := os.Getenv(env); dir != "" &&
-				strings.HasPrefix(strings.ToLower(filepath.Clean(image)),
-					strings.ToLower(filepath.Clean(dir))+`\`) {
-				return nil
-			}
-		}
+	// Best effort: opening the service process fails with Access
+	// denied for a non-elevated client, which is expected; the SCM
+	// PID match above is what trusts that case.
+	if process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid); err != nil {
+		facts.imageErr = err
+	} else {
+		defer windows.CloseHandle(process)
+		facts.image, facts.imageErr = processImagePath(process)
+		facts.runsAsService = serverRunsAsService(process)
 	}
-	if serverRunsAsService(process) {
-		return nil
+	if trusted, reason := decidePipeServerTrust(facts); !trusted {
+		return fmt.Errorf("ipc pipe server verification failed: %s", reason)
 	}
-	return fmt.Errorf("ipc pipe is served by an unexpected process (%s); refusing to trust it", image)
+	return nil
+}
+
+// serviceProcessID returns the PID of the OpenPrintCast service from
+// the SCM, or 0 when the service is not installed or not running.
+// It asks only for SC_MANAGER_CONNECT + SERVICE_QUERY_STATUS, which
+// the default service DACL grants to authenticated users, unlike
+// mgr.OpenService which demands SERVICE_ALL_ACCESS and fails
+// unelevated.
+func serviceProcessID() uint32 {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return 0
+	}
+	defer windows.CloseServiceHandle(scm)
+	name, err := windows.UTF16PtrFromString(serviceName)
+	if err != nil {
+		return 0
+	}
+	service, err := windows.OpenService(scm, name, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return 0
+	}
+	defer windows.CloseServiceHandle(service)
+	var status windows.SERVICE_STATUS_PROCESS
+	var needed uint32
+	if err := windows.QueryServiceStatusEx(service, windows.SC_STATUS_PROCESS_INFO,
+		(*byte)(unsafe.Pointer(&status)), uint32(unsafe.Sizeof(status)), &needed); err != nil {
+		return 0
+	}
+	return status.ProcessId
 }
 
 func processImagePath(process windows.Handle) (string, error) {

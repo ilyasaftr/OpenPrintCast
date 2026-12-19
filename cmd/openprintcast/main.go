@@ -30,6 +30,10 @@ func main() {
 		_ = logs.Close()
 		os.Exit(1)
 	}
+	// A clean return still gets a line: a window that closes on its
+	// own must leave evidence of whether the event loop quit, rather
+	// than ending the log at "tray ready".
+	componentLogger(componentApp).Info("openprintcast exited")
 }
 
 // startLogging installs the process logger. When it cannot start, the app
