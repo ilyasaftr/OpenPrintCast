@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -34,26 +35,34 @@ func virtualCaption(overridden bool, reason string) string {
 
 // sheetVirtual is the "Virtual printer" switch of the sheet. It edits the
 // draft only; Done stores it. While the draft differs from the detected
-// value, a button returns to automatic detection.
-func (a *bridgeApp) sheetVirtual(c *ui.Context, p *core.PrinterInfo) {
-	overridden := a.draftVirtual != p.DetectedVirtual
-	ui.Row(c).Gap(rowGap).AlignItems(ui.Start).Children(func() {
-		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
-			translatedText(c, "Virtual printer")
-			captionText(c, localizedVirtualCaption(c.Locale(), overridden, p.VirtualReason), c.Theme().TextMuted)
-			if overridden {
-				a.useAutomaticDetectionButton(c, p)
-			}
+// value, a button returns to automatic detection. The caption and button
+// remake when the draft flips; the switch itself is signal-driven.
+func (a *bridgeApp) sheetVirtual(p *core.PrinterInfo) {
+	c := ui.Current()
+	ui.Row().Style(s.Gap(rowGap), s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Gap(captionTextGap), s.Grow(1), s.MinWidth(0)).Children(func() {
+			translatedText("Virtual printer")
+			ui.DynamicOn(a.draftVirtualSignal().Get, func(draft bool) {
+				overridden := draft != p.DetectedVirtual
+				captionText(localizedVirtualCaption(c.Locale(), overridden, p.VirtualReason), s.Palette.TextMuted)
+				if overridden {
+					a.useAutomaticDetectionButton(p)
+				}
+			})
 		})
-		ui.Switch(c.Key("treat-as-virtual"), &a.draftVirtual).Label(localizeFormat(c.Locale(), "Treat %s as a virtual printer", p.WindowsName))
+		ui.Switch(a.draftVirtualSignal(), "").Key("treat-as-virtual").Label(localizeFormat(c.Locale(), "Treat %s as a virtual printer", p.WindowsName)).OnChange(func() {
+			a.draftVirtual = a.draftVirtualSignal().Peek()
+		})
 	})
 }
 
 // useAutomaticDetectionButton resets the draft to the detected value.
-func (a *bridgeApp) useAutomaticDetectionButton(c *ui.Context, p *core.PrinterInfo) {
-	ui.Toolbar(c, func() {
-		if ui.Button(c, localize(c.Locale(), "Use Automatic Detection")).TextColor(accentForeground(c.Theme())).Clicked() {
+func (a *bridgeApp) useAutomaticDetectionButton(p *core.PrinterInfo) {
+	c := ui.Current()
+	ui.Toolbar(func() {
+		ui.Button(localize(c.Locale(), "Use Automatic Detection")).Style(s.TextColor(accentForeground(currentTheme()))).OnClick(func() {
 			a.draftVirtual = p.DetectedVirtual
-		}
-	}).Shrink(0).MarginStart(-automaticButtonInset)
+			a.draftVirtualSignal().Set(p.DetectedVirtual)
+		})
+	}).Style(s.NoShrink(true), s.MarginStart(-automaticButtonInset))
 }

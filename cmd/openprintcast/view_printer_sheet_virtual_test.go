@@ -107,12 +107,12 @@ func TestSheetShowsVirtualSwitchAndCaption(t *testing.T) {
 	tt.SetDark(true)
 	snapshot(t, tt, "printer-virtual-overridden-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "printer-virtual-overridden-min")
 	tt.SetDark(true)
 	snapshot(t, tt, "printer-virtual-overridden-min-dark")
 	tt.SetDark(false)
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}

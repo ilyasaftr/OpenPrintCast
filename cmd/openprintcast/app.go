@@ -24,26 +24,54 @@ var mygoUpdaterBuild = "false"
 // bridgeApp is the UI-owned model: printer selection, job snapshots, the
 // paused flag, render settings, and the window/tray handles. The IPP
 // server thread never touches it directly; both sides meet in SharedState.
+//
+// MyGo 1.0's view runs once, so the plain fields below are mirrored into
+// the signals at the bottom of this group: uiRev remakes the window body
+// when bumped (see refresh), and the widget signals carry the values the
+// controls edit. The plain fields stay the source of truth the rest of
+// the app and the tests read.
 type bridgeApp struct {
 	printers          []core.PrinterInfo
 	tab               int
 	settingsSection   string
 	paused            bool
 	printerQuery      string
-	printerSearch     ui.Handle
+	printerSearch     *ui.TextInputElement
 	editingPrinter    string
 	printerDialogOpen bool
 	draftName         string
 	draftLocation     string
 	draftVirtual      bool
 	sheetTab          int
-	sheetFocusFrames  int
 
 	reversePageOrder bool
 	autoRotateToFit  bool
 	maxRenderDPI     int
 
-	jobsList ui.ListState
+	// Signals mirroring the fields above, created lazily by the
+	// accessors in view_signals.go so tests can build a bridgeApp as a
+	// literal. jobsSig is the Jobs table's items, refreshed by its timer
+	// without remaking the table.
+	uiRev          *ui.Signal[int]
+	tabSig         *ui.Signal[int]
+	sectionSig     *ui.Signal[string]
+	querySig       *ui.Signal[string]
+	showVirtualSig *ui.Signal[bool]
+	dialogSig      *ui.Signal[bool]
+	sheetTabSig    *ui.Signal[int]
+	draftNameSig   *ui.Signal[string]
+	draftLocSig    *ui.Signal[string]
+	draftVirtSig   *ui.Signal[bool]
+	jobsSig        *ui.Signal[[]core.JobEntry]
+	jobsWakeCancel func()
+
+	// Wake timer cancels for the tick functions (net, scan, update):
+	// each tick cancels its previous wake before scheduling the next, so
+	// body remakes cannot stack timers.
+	netWakeCancel    func()
+	scanWakeCancel   func()
+	updateWakeCancel func()
+	aboutWakeCancel  func()
 
 	// clock reads the time the Jobs table dates its rows against (nil:
 	// the system clock); tests set it to a fixed moment.

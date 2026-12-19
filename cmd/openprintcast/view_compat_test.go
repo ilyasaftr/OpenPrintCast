@@ -111,7 +111,7 @@ func TestPrinterRowWarnsOnlyForSharedPrintersWithGaps(t *testing.T) {
 			if got := countTexts(tt, compatRowLine); got != tc.wantLine {
 				t.Fatalf("%d warning lines, want %d; texts %q", got, tc.wantLine, tt.Texts())
 			}
-			a, ok := tt.Access(epsonLabel(compatRowLine))
+			a, ok := tt.AccessNamed(epsonLabel(compatRowLine))
 			if ok != (tc.wantLine == 1) {
 				t.Fatalf("accessible warning present = %t", ok)
 			}
@@ -134,7 +134,7 @@ func TestFolderRowNeverWarns(t *testing.T) {
 	if state, _ := app.compatibilityOf(&folder); state != compatReady {
 		t.Fatalf("folder state = %v", state)
 	}
-	if app.compatibilityNote(nil, &folder) != nil {
+	if app.compatibilityNote(&folder) != nil {
 		t.Fatal("folder row must have no note")
 	}
 }
@@ -186,7 +186,7 @@ func TestSheetCompatibilitySection(t *testing.T) {
 // switch, and not above or below them by more than the row itself.
 func rowControlsClear(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
-	warn, ok := tt.Access(label)
+	warn, ok := tt.AccessNamed(label)
 	if !ok {
 		t.Fatalf("warning %q missing", label)
 	}
@@ -215,10 +215,10 @@ func TestWarningRowKeepsControlsOnOneEdgeAndClear(t *testing.T) {
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			plain := newTestApp(t)
-			ptt := ui.NewTester(plain.view, size[0], size[1])
+			ptt := ui.NewTester(plain.view, float32(size[0]), float32(size[1]))
 			app := newTestApp(t)
 			withCompat(app, map[string][]string{"printer-epson": gaps})
-			tt := ui.NewTester(app.view, size[0], size[1])
+			tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 			rowControlsClear(t, tt, epsonLabel(compatRowLine))
 			for _, name := range []string{"Share ", "Name and location for "} {
 				a, _ := findByPrefix(ptt, name+epson)
@@ -229,7 +229,7 @@ func TestWarningRowKeepsControlsOnOneEdgeAndClear(t *testing.T) {
 			}
 			sw, _ := findByPrefix(tt, "Share "+epson)
 			title, _ := tt.Find(epson)
-			warn, _ := tt.Access(epsonLabel(compatRowLine))
+			warn, _ := tt.AccessNamed(epsonLabel(compatRowLine))
 			mid := sw.Bounds.Y + sw.Bounds.H/2
 			if mid < title.Y || mid > warn.Bounds.Y+warn.Bounds.H {
 				t.Errorf("switch %v lies outside the row spanning %v to %v", sw.Bounds, title, warn.Bounds)
@@ -266,12 +266,12 @@ func TestCompatibilitySnapshots(t *testing.T) {
 	tt.SetDark(true)
 	snapshot(t, tt, "compat-row-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "compat-row-min")
 	tt.SetDark(true)
 	snapshot(t, tt, "compat-row-min-dark")
 	tt.SetDark(false)
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 	if err := tt.Click("Name and location for " + epson); err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestCompatibilitySnapshots(t *testing.T) {
 	tt.SetDark(true)
 	snapshot(t, tt, "compat-sheet-dark")
 	tt.SetDark(false)
-	tt.SetSize(640, 460)
+	tt.Resize(640, 460)
 	snapshot(t, tt, "compat-sheet-min")
 	tt.SetDark(true)
 	snapshot(t, tt, "compat-sheet-min-dark")
@@ -292,7 +292,7 @@ func TestSheetWithWarningStaysInsideSmallestWindow(t *testing.T) {
 	if err := tt.Click("Name and location for " + epson); err != nil {
 		t.Fatal(err)
 	}
-	done, ok := tt.Access("Done")
+	done, ok := tt.AccessNamed("Done")
 	if !ok || done.Bounds.Y+done.Bounds.H > 460 {
 		t.Fatalf("Done at %v (found %t) leaves the 460 high window", done.Bounds, ok)
 	}

@@ -68,8 +68,31 @@ type networkModel struct {
 	autoFixTried bool
 	confirmOpen  bool
 	detailsOpen  bool
-	announced    string
-	lastVerdict  string
+	// Signal mirrors of the two bools above for the 1.0 Dialog and
+	// Collapsible; the bools stay the readable state.
+	confirmSig  *ui.Signal[bool]
+	detailsSig  *ui.Signal[bool]
+	announced   string
+	lastVerdict string
+}
+
+func (m *networkModel) confirmSignal() *ui.Signal[bool] {
+	if m.confirmSig == nil {
+		m.confirmSig = ui.NewSignal(m.confirmOpen)
+	}
+	return m.confirmSig
+}
+
+func (m *networkModel) setConfirmOpen(open bool) {
+	m.confirmOpen = open
+	m.confirmSignal().Set(open)
+}
+
+func (m *networkModel) detailsSignal() *ui.Signal[bool] {
+	if m.detailsSig == nil {
+		m.detailsSig = ui.NewSignal(m.detailsOpen)
+	}
+	return m.detailsSig
 }
 
 // network is the app's check model, created on first use.
@@ -105,9 +128,10 @@ func (a *bridgeApp) onServerListenChanged() {
 // netProblem reports whether the latest check found a problem to show.
 func (a *bridgeApp) netProblem() bool { return a.network().state.Problem() }
 
-// netTick runs once a frame on the UI thread: it moves the check on to now,
+// netTick runs on the UI thread at each body remake and wake: it moves the check on to now,
 // starts what is due and asks for the frame that has more to do.
-func (a *bridgeApp) netTick(c *ui.Context) {
+func (a *bridgeApp) netTick() {
+	c := ui.Current()
 	m := a.network()
 	if m.checker == nil {
 		return
@@ -124,7 +148,10 @@ func (a *bridgeApp) netTick(c *ui.Context) {
 		m.announced = ""
 	}
 	if wake := m.state.NextWake(now); wake > 0 {
-		c.After(wake)
+		scheduleWake(&a.netWakeCancel, wake, func() {
+			a.netTick()
+			a.refresh()
+		})
 	}
 }
 
@@ -277,7 +304,8 @@ func firstLine(text string) string {
 }
 
 // openNetworkSettings opens the Windows Network status page.
-func (a *bridgeApp) openNetworkSettings(c *ui.Context) {
+func (a *bridgeApp) openNetworkSettings() {
+	c := ui.Current()
 	open := a.openURL
 	if open == nil {
 		open = shellOpenURL
@@ -289,7 +317,8 @@ func (a *bridgeApp) openNetworkSettings(c *ui.Context) {
 }
 
 // copyDiagnostics puts the network diagnostics on the clipboard.
-func (a *bridgeApp) copyDiagnostics(c *ui.Context) {
+func (a *bridgeApp) copyDiagnostics() {
+	c := ui.Current()
 	clip := a.network().clipboard
 	if clip == nil {
 		clip = mygo.Clipboard

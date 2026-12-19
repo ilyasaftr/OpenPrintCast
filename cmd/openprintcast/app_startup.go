@@ -70,11 +70,13 @@ func (a *bridgeApp) onSecondInstance([]string, string) { mygo.RunOnMain(a.show) 
 
 // openAtLoginChanged applies the switch to the login item; when the system
 // refuses, the switch goes back and the user is told.
-func (a *bridgeApp) openAtLoginChanged(c *ui.Context) {
+func (a *bridgeApp) openAtLoginChanged() {
+	c := ui.Current()
 	enabled := a.openAtLogin
 	if err := a.startup().SetEnabled(enabled); err != nil {
 		a.openAtLogin = !enabled
 		componentLogger(componentApp).Warn("set open at login failed", "enabled", enabled, "err", err)
+		a.refresh()
 		c.Toast(localize(c.Locale(), startWithWindowsFailed))
 	}
 }

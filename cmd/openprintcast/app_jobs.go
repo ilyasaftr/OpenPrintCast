@@ -51,30 +51,37 @@ func clearedMessage(removed int, err error) string {
 // clearFinishedWithUndo is the Clear Finished command: it clears, then
 // tells the user what happened in a toast that offers Undo for a short
 // while. Nothing to undo (no job was cleared) gets a plain toast.
-func (a *bridgeApp) clearFinishedWithUndo(c *ui.Context) {
+func (a *bridgeApp) clearFinishedWithUndo() {
+	c := ui.Current()
 	cleared, err := a.clearFinishedJobs()
+	// Update the rows before the toast: remaking the page after it
+	// would close the toast and expire the undo offer.
+	a.jobsSignal().Set(newestFirst(a.shared.Jobs.List()))
 	msg := localizedJobToast(c.Locale(), clearedMessage(cleared.Len(), err))
 	if cleared.Len() == 0 {
 		c.Toast(msg)
 		return
 	}
-	undo := &clearUndo{app: a, cleared: cleared}
+	undo := &clearUndo{app: a, cleared: cleared, expires: a.currentTime().Add(clearUndoWindow)}
+	// No OnClose: MyGo 1.0 runs it before OnAction, which would expire
+	// the offer before Undo could take it. The deadline in clearUndo
+	// ends the window instead, with the toast's own timeout.
 	c.AddToast(ui.Toast{
 		ID: msg, Title: msg, Timeout: clearUndoWindow,
-		Action: clearUndoLabel, OnAction: undo.Undo, OnClose: undo.Expire,
+		Action: clearUndoLabel, OnAction: undo.Undo,
 	})
 }
 
-// clearUndo is one Clear Finished that can still be undone. Only the UI
-// thread touches it: the toast runs both of its callbacks there.
+// clearUndo is one Clear Finished that can still be undone until expires.
+// Only the UI thread touches it: the toast runs its action there.
 type clearUndo struct {
 	app     *bridgeApp
 	cleared core.ClearedJobs
+	expires time.Time
 	closed  bool
 }
 
-// Expire ends the undo window; it is the toast's OnClose, which also runs
-// after Undo itself.
+// Expire ends the undo window at once.
 func (u *clearUndo) Expire() { u.closed = true }
 
 // Undo puts the cleared jobs back in the page, in their original order,
@@ -82,22 +89,25 @@ func (u *clearUndo) Expire() { u.closed = true }
 // window ended or after the first call. A history file that cannot be
 // rewritten still leaves the jobs back on the page, and the user is told.
 func (u *clearUndo) Undo() {
-	if u.closed {
+	if u.closed || !u.expires.IsZero() && u.app.currentTime().After(u.expires) {
 		return
 	}
 	u.closed = true
 	a := u.app
 	restored := a.shared.Jobs.Reinstate(u.cleared)
+	a.jobsSignal().Set(newestFirst(a.shared.Jobs.List()))
 	if restored == 0 {
 		return
 	}
 	if err := a.history().Restore(u.cleared.Entries()); err != nil {
 		componentLogger(componentHistory).Warn("could not restore job history", "err", err)
 		a.notices.PostError(localizedJobToast(a.currentLocale(), restoredMessage(restored, err)))
+		a.refresh()
 		return
 	}
 	msg := localizedJobToast(a.currentLocale(), restoredMessage(restored, nil))
 	a.notices.Post(ui.Toast{ID: msg, Title: msg})
+	a.refresh()
 }
 
 // restoredMessage tells the user what Undo did: the jobs are always back

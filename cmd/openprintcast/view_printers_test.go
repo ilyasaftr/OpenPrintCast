@@ -113,12 +113,12 @@ func snapshotFolder(t *testing.T, app *bridgeApp, name string) {
 	tt := ui.NewTester(app.view, 860, 620)
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
 		for _, dark := range []bool{false, true} {
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			tt.SetDark(dark)
-			tt.Scroll(float32(size[0])/2, float32(size[1])/2, 0, scrollToBottom)
+			tt.Scroll(ui.Point{X: float32(size[0]) / 2, Y: float32(size[1]) / 2}, 0, scrollToBottom)
 			theme := map[bool]string{false: "light", true: "dark"}[dark]
 			snapshot(t, tt, fmt.Sprintf("%s-%d-%s", name, size[0], theme))
-			tt.Scroll(float32(size[0])/2, float32(size[1])/2, 0, -scrollToBottom)
+			tt.Scroll(ui.Point{X: float32(size[0]) / 2, Y: float32(size[1]) / 2}, 0, -scrollToBottom)
 		}
 	}
 }
@@ -154,7 +154,7 @@ func TestSwitchesSitInRowsWithoutStateCaptions(t *testing.T) {
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			app := newTestApp(t)
-			tt := ui.NewTester(app.view, size[0], size[1])
+			tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
 			for _, text := range tt.Texts() {
 				if text == "On" || text == "Off" || text == "Shared" || text == "Not shared" {
 					t.Fatalf("switch state is captioned %q; the switch position is the state", text)

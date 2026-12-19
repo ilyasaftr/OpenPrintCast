@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -118,10 +119,10 @@ func TestTruncatedJobCellsCarryTheirFullText(t *testing.T) {
 	long := "Quarterly report for the whole of the third floor.pdf"
 	app.shared.Jobs.Push(core.NewJobEntry("printer-epson", "Agung", long, 3))
 	tt := ui.NewTester(app.view, 640, 460)
-	if a, ok := tt.Access(long); !ok || a.Description != long {
+	if a, ok := tt.AccessNamed(long); !ok || a.Description != long {
 		t.Fatalf("the document cell has no full-text tooltip: %+v, %t", a, ok)
 	}
-	if a, ok := tt.Access("EPSON L3210 Series (PC)"); !ok || a.Description != "EPSON L3210 Series (PC)" {
+	if a, ok := tt.AccessNamed("EPSON L3210 Series (PC)"); !ok || a.Description != "EPSON L3210 Series (PC)" {
 		t.Fatalf("the printer cell has no full-text tooltip: %+v, %t", a, ok)
 	}
 }
@@ -210,23 +211,52 @@ func TestControlsMeetTheMinimumHitSize(t *testing.T) {
 		for _, tab := range []int{tabPrinters, tabJobs, tabSettings} {
 			app, _ := newJobsApp(t, &fakeCanceler{})
 			app.tab = tab
-			tt := ui.NewTester(app.view, size[0], size[1])
-			for _, a := range tt.AccessAll() {
-				if a.Offscreen {
-					// Bounds is the visible box clipped by scroll containers
-					// (mygo 0.11.1), so a control below the fold reports 0x0.
-					// Its size is checked at the larger window size, where
-					// it is on screen.
-					continue
+			tt := ui.NewTester(app.view, float32(size[0]), float32(size[1]))
+			// Bounds is the visible box clipped by scroll containers,
+			// so a control at the fold reports a cut-down size (a
+			// 36x20 switch at the bottom edge reports 36x18). Scroll
+			// through the page and keep each control's largest seen
+			// bounds: somewhere in the scroll it is fully in view and
+			// reports its real size, and a genuinely undersized
+			// control is undersized in every position.
+			type control struct {
+				role ui.AccessRole
+				name string
+				w, h float32
+				x, y float32
+			}
+			best := map[string]*control{}
+			for _, scroll := range []float32{0, 200, scrollToBottom} {
+				if scroll != 0 {
+					tt.Scroll(ui.Point{X: float32(size[0]) / 2, Y: float32(size[1]) / 2}, 0, scroll)
 				}
-				switch a.Role {
-				case ui.RoleButton, ui.RoleSwitch, ui.RoleCheckBox, ui.RoleTab:
-					if a.Bounds.W < hitMinimum || a.Bounds.H < hitMinimum {
-						t.Errorf("%dx%d tab %d: %q is %.0fx%.0f, below %d", size[0], size[1], tab, a.Name, a.Bounds.W, a.Bounds.H, hitMinimum)
+				for _, a := range tt.AccessAll() {
+					if a.Offscreen || a.Bounds.Y < 0 || a.Bounds.Y+a.Bounds.H > float32(size[1])-pagePadding {
+						continue
 					}
-					if a.Role != ui.RoleSwitch && a.Bounds.H < hitDefault && a.Name != "Decrease" && a.Name != "Increase" && !strings.HasPrefix(a.Name, "Cancel job") {
-						t.Errorf("%dx%d tab %d: %q is %.0f tall, below the default %d", size[0], size[1], tab, a.Name, a.Bounds.H, hitDefault)
+					switch a.Role {
+					case ui.RoleButton, ui.RoleSwitch, ui.RoleCheckBox, ui.RoleTab:
+						key := fmt.Sprintf("%s|%v", a.Name, a.Role)
+						c := best[key]
+						if c == nil {
+							c = &control{role: a.Role, name: a.Name, x: a.Bounds.X, y: a.Bounds.Y}
+							best[key] = c
+						}
+						if a.Bounds.W > c.w {
+							c.w = a.Bounds.W
+						}
+						if a.Bounds.H > c.h {
+							c.h = a.Bounds.H
+						}
 					}
+				}
+			}
+			for _, c := range best {
+				if c.w < hitMinimum || c.h < hitMinimum {
+					t.Errorf("%dx%d tab %d: %q is %.0fx%.0f at %.0f,%.0f, below %d", size[0], size[1], tab, c.name, c.w, c.h, c.x, c.y, hitMinimum)
+				}
+				if c.role != ui.RoleSwitch && c.h < hitDefault && c.name != "Decrease" && c.name != "Increase" && !strings.HasPrefix(c.name, "Cancel job") {
+					t.Errorf("%dx%d tab %d: %q is %.0f tall, below the default %d", size[0], size[1], tab, c.name, c.h, hitDefault)
 				}
 			}
 		}

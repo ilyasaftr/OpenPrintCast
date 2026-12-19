@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -57,7 +58,7 @@ const (
 
 // levelColor maps a severity to a theme color; it is always shown next to
 // a text label, never alone.
-func levelColor(t *ui.Theme, l level) ui.Color {
+func levelColor(t *ui.Theme, l level) s.Color {
 	switch l {
 	case levelOK:
 		return t.Success
@@ -71,48 +72,47 @@ func levelColor(t *ui.Theme, l level) ui.Color {
 }
 
 // statusDot is the small colored marker before a status label.
-func statusDot(c *ui.Context, l level) {
-	ui.Box(c).Size(statusDotSize, statusDotSize).Radius(statusDotSize / 2).Background(levelColor(c.Theme(), l))
+func statusDot(l level) {
+	ui.Box().Style(s.Width(statusDotSize), s.Height(statusDotSize), s.Radius(statusDotSize/2), s.Background(levelColor(currentTheme(), l)))
 }
 
 // captionText is the small secondary text used for details and captions.
-func captionText(c *ui.Context, text string, color ui.Color) ui.Element {
-	return translatedText(c, text).FontSize(captionFontSize).TextColor(color)
+func captionText(text string, color s.Color) ui.Element {
+	return translatedText(text).Style(s.FontSize(captionFontSize), s.TextColor(color))
 }
 
-func translatedText(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, localize(c.Locale(), text))
+func translatedText(text string) ui.Element {
+	c := ui.Current()
+	return ui.Text(localize(c.Locale(), text))
 }
 
 // groupHeader and groupFooter are the small secondary captions above and
 // below a grouped list, as in System Settings.
-func groupHeader(c *ui.Context, title string, trailing func()) ui.Element {
-	t := c.Theme()
-	return ui.Row(c).Padding(0, groupCaptionPadding).Children(func() {
-		captionText(c, title, t.TextMuted).Bold().SingleLine().Grow(1)
+func groupHeader(title string, trailing func()) ui.Element {
+	return ui.Row().Style(s.Padding(0, groupCaptionPadding)).Children(func() {
+		captionText(title, s.Palette.TextMuted).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
 		if trailing != nil {
 			trailing()
 		}
 	})
 }
 
-func groupFooter(c *ui.Context, text string, color ui.Color) {
-	captionText(c, text, color).Padding(0, groupCaptionPadding)
+func groupFooter(text string, color s.Color) {
+	captionText(text, color).Style(s.Padding(0, groupCaptionPadding))
 }
 
 // groupSpacer separates one group (footer) from the next group's header.
-func groupSpacer(c *ui.Context) { ui.Box(c).Height(groupSpacing) }
+func groupSpacer() { ui.Box().Style(s.Height(groupSpacing)) }
 
 // listGroup is an inset grouped list: one rounded container whose rows are
 // separated by hairlines inset to the text edge.
-func listGroup(c *ui.Context, rows ...func()) { listGroupInset(c, rowInset, rows...) }
+func listGroup(rows ...func()) { listGroupInset(rowInset, rows...) }
 
-func listGroupInset(c *ui.Context, inset float32, rows ...func()) {
-	t := c.Theme()
-	ui.Column(c).Radius(groupRadius).Background(t.Surface).Border(hairline, t.Border).Clip().Children(func() {
+func listGroupInset(inset float32, rows ...func()) {
+	ui.Column().Style(s.Radius(groupRadius), s.Background(s.Palette.Surface), s.BorderWidth(hairline), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip)).Children(func() {
 		for i, row := range rows {
 			if i > 0 {
-				ui.Box(c).Height(1).Background(t.Border).MarginStart(inset)
+				ui.Box().Style(s.Height(1), s.Background(s.Palette.Border), s.MarginStart(inset))
 			}
 			row()
 		}
@@ -122,18 +122,18 @@ func listGroupInset(c *ui.Context, inset float32, rows ...func()) {
 // listRow lays out one row: a leading tile, a title with an optional
 // secondary line, and trailing controls that stay at the same edge for
 // every row so the eye can scan down them.
-func listRow(c *ui.Context, tile func(), title func(), detail string, detailColor ui.Color, trailing func()) {
-	listRowWithNote(c, tile, title, detail, detailColor, nil, trailing)
+func listRow(tile func(), title func(), detail string, detailColor s.Color, trailing func()) {
+	listRowWithNote(tile, title, detail, detailColor, nil, trailing)
 }
 
 // listRowWithNote is a listRow with an optional note (nil: none) drawn
 // under the secondary line, for rows that need a warning of their own.
-func listRowWithNote(c *ui.Context, tile func(), title func(), detail string, detailColor ui.Color, note, trailing func()) {
-	ui.Row(c).Gap(rowGap).Padding(rowPaddingV, rowPaddingH).MinHeight(listRowMinHeight).Children(func() {
+func listRowWithNote(tile func(), title func(), detail string, detailColor s.Color, note, trailing func()) {
+	ui.Row().Style(s.Gap(rowGap), s.Padding(rowPaddingV, rowPaddingH), s.MinHeight(listRowMinHeight)).Children(func() {
 		tile()
-		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
+		ui.Column().Style(s.Gap(captionTextGap), s.Grow(1), s.MinWidth(0)).Children(func() {
 			title()
-			captionText(c, detail, detailColor).SingleLine()
+			captionText(detail, detailColor).Style(s.SingleLine(true))
 			if note != nil {
 				note()
 			}
@@ -144,10 +144,10 @@ func listRowWithNote(c *ui.Context, tile func(), title func(), detail string, de
 
 // settingRow is one row of a grouped form: the title and its explanation
 // at the leading edge, the control at the trailing edge.
-func settingRow(c *ui.Context, title, detail string, control func()) {
-	settingRowDetails(c, title, func() {
+func settingRow(title, detail string, control func()) {
+	settingRowDetails(title, func() {
 		if detail != "" {
-			captionText(c, detail, c.Theme().TextMuted)
+			captionText(detail, s.Palette.TextMuted)
 		}
 	}, control)
 }
@@ -157,53 +157,52 @@ func settingRow(c *ui.Context, title, detail string, control func()) {
 // identity is positional otherwise, and a switch or input here would
 // inherit the animation and interaction state of whatever sat in its place
 // before — another section's switch visibly flipping to its own value.
-func settingRowDetails(c *ui.Context, title string, details, control func()) {
-	ui.Row(c.Key(title)).Gap(rowGap).Padding(rowPaddingV, rowPaddingH).MinHeight(settingRowMinHeight).Children(func() {
-		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
-			translatedText(c, title)
+func settingRowDetails(title string, details, control func()) {
+	ui.Row().Key(title).Style(s.Gap(rowGap), s.Padding(rowPaddingV, rowPaddingH), s.MinHeight(settingRowMinHeight)).Children(func() {
+		ui.Column().Style(s.Gap(captionTextGap), s.Grow(1), s.MinWidth(0)).Children(func() {
+			translatedText(title)
 			details()
 		})
-		ui.Row(c).Gap(controlGap).Shrink(0).Children(control)
+		ui.Row().Style(s.Gap(controlGap), s.NoShrink(true)).Children(control)
 	})
 }
 
 // valueRow is a read-only fact: label at the leading edge, selectable
 // value at the trailing edge in secondary text.
-func valueRow(c *ui.Context, label, value string) {
-	ui.Row(c).Gap(rowGap).Padding(rowPaddingV, rowPaddingH).MinHeight(settingRowMinHeight).Children(func() {
-		translatedText(c, label).SingleLine().Shrink(0)
-		ui.Text(c, value).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End).
+func valueRow(label, value string) {
+	ui.Row().Style(s.Gap(rowGap), s.Padding(rowPaddingV, rowPaddingH), s.MinHeight(settingRowMinHeight)).Children(func() {
+		translatedText(label).Style(s.SingleLine(true), s.NoShrink(true))
+		ui.Text(value).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.TextAlign(s.End)).
 			Selectable().Tooltip(value)
 	})
 }
 
 // infoButton is a borderless icon button at the end of a row; HIG reserves
 // the info button for revealing more about the row's content.
-func infoButton(c *ui.Context, label, tip string) bool {
-	return iconButton(c, infoIcon, label, tip)
+func infoButton(label, tip string, onClick func()) {
+	iconButton(infoIcon, label, tip, onClick)
 }
 
 // iconButton is a borderless, toolbar-style button showing only its icon; label
-// is its accessible name and tip the tooltip. It reports a click.
-func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) bool {
-	clicked := false
-	ui.Toolbar(c, func() {
-		clicked = ui.Button(c, "").Label(localize(c.Locale(), label)).Tooltip(localize(c.Locale(), tip)).Children(func() {
-			ui.Icon(c, icon).FontSize(iconButtonIconSize)
-		}).Clicked()
-	}).Shrink(0)
-	return clicked
+// is its accessible name and tip the tooltip.
+func iconButton(icon *ui.SVG, label, tip string, onClick func()) {
+	c := ui.Current()
+	ui.Toolbar(func() {
+		ui.Button("").Label(localize(c.Locale(), label)).Tooltip(localize(c.Locale(), tip)).Children(func() {
+			ui.Icon(icon).Style(s.FontSize(iconButtonIconSize))
+		}).OnClick(onClick)
+	}).Style(s.NoShrink(true))
 }
 
 // emptyState fills a page with a centered icon, explanation and, when
 // there is one, the next step: an empty page is never left blank.
-func emptyState(c *ui.Context, icon *ui.SVG, title, body string, action func()) {
-	ui.Column(c).Grow(1).Center().Gap(controlGap).Padding(emptyStatePadding).Children(func() {
-		iconTileSized(c, icon, tileGray, emptyStateIconSize)
-		translatedText(c, title).FontSize(titleFontSize).Bold().Margin(controlGap, 0, 0, 0)
-		translatedText(c, body).TextColor(c.Theme().TextMuted).MaxWidth(emptyStateBodyWidth).TextAlign(ui.Center)
+func emptyState(icon *ui.SVG, title, body string, action func()) {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(controlGap), s.Padding(emptyStatePadding)).Children(func() {
+		iconTileSized(icon, tileGray, emptyStateIconSize)
+		translatedText(title).Style(s.FontSize(titleFontSize), s.FontWeight(s.Bold), s.Margin(controlGap, 0, 0, 0))
+		translatedText(body).Style(s.TextColor(s.Palette.TextMuted), s.MaxWidth(emptyStateBodyWidth), s.TextAlign(s.Center))
 		if action != nil {
-			groupSpacer(c)
+			groupSpacer()
 			action()
 		}
 	})

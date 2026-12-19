@@ -49,7 +49,7 @@ func (a *bridgeApp) onWindowClose(win closableWindow, trayAvailable bool) (handl
 	switch chooseCloseAction(trayAvailable, win.IsMinimized()) {
 	case closeToTray:
 		win.Hide()
-		a.network().state.SetVisible(false)
+		a.setWindowVisible(false)
 		a.closeHint.OnWindowHidden(true)
 	case closeMinimize:
 		win.Minimize()

@@ -12,9 +12,15 @@ ships without notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Migrated the interface to MyGo 1.0 beta (v1.0.0-beta.14), the retained,
+  signal-based UI engine. No feature changes intended; this build needs
+  testing on Windows before release.
+
 ### Security
 
-- Updated dependencies, including golang.org/x/net v0.64.0 and Go 1.27.5,
+- Updated dependencies, including golang.org/x/net v0.65.0 and Go 1.27.5,
   fixing the vulnerabilities reported by govulncheck.
 
 ## [0.3.2] - 2026-12-05

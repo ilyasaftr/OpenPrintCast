@@ -95,7 +95,7 @@ func TestPrintingJobShowsADashUntilItsPageCountIsReported(t *testing.T) {
 		t.Fatalf("%d dashes before the count is known, want 2 (Pages and Details); texts: %q", got, tt.Texts())
 	}
 	jobs.SetPages(live.ID, 7)
-	tt.Frame()
+	tt.Advance(jobsRefreshInterval) // the page re-reads the log on its timer
 	if got := countText(tt, "—"); got != 1 || !tt.HasText("7") {
 		t.Fatalf("after the report: %d dashes, want 1, and the count 7 shown; texts: %q", got, tt.Texts())
 	}

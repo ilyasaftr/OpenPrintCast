@@ -59,14 +59,14 @@ func snapshotUpdates(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	for _, size := range [][2]int{{860, 620}, {640, 460}} {
 		for _, dark := range []bool{false, true} {
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			tt.SetDark(dark)
 			revealUpdates(t, tt, float32(size[1]))
 			theme := map[bool]string{false: "light", true: "dark"}[dark]
 			snapshot(t, tt, fmt.Sprintf("updates-%s-%d-%s", name, size[0], theme))
 		}
 	}
-	tt.SetSize(860, 620)
+	tt.Resize(860, 620)
 	tt.SetDark(false)
 }
 
@@ -95,7 +95,7 @@ func hasButton(tt *ui.Tester, name string) bool {
 func clickButton(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	info := button(t, tt, name)
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 }
 
 func TestUpdatesGroupRowsAndAccessibleLabels(t *testing.T) {
@@ -135,7 +135,7 @@ func TestUpdatesGroupWhenNotSetUpExplainsAndKeepsSwitchesUsable(t *testing.T) {
 	if !b.Disabled || b.Description != updateNotSetUpText || !b.Focusable {
 		t.Fatalf("Check Now = %+v, want unavailable, reachable and explained", b)
 	}
-	tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
 	if tt.HasText(updateCheckingText) || button(t, tt, "Check Now").Busy {
 		t.Fatal("clicking the unavailable button started something")
 	}
@@ -205,11 +205,11 @@ func TestCheckNowResultAppearsAfterTheMinimumBusyTime(t *testing.T) {
 	clickButton(t, tt, "Check Now")
 	rig.held.finish()
 	tt.Frame()
-	tt.Advance(updateMinBusy - time.Millisecond)
+	tt.Advance(updateMinBusy - 50*time.Millisecond) // Advance also runs a frame
 	if !button(t, tt, "Checking for updates").Busy {
 		t.Fatal("busy ended early")
 	}
-	tt.Advance(time.Millisecond)
+	tt.Advance(50 * time.Millisecond)
 	if b := button(t, tt, "Check Now"); b.Busy || b.Disabled {
 		t.Fatalf("Check Now after the result = %+v", b)
 	}
@@ -388,13 +388,10 @@ func TestTrayCheckForUpdatesShowsSettingsAndStartsACheck(t *testing.T) {
 	app.raiseWindow = func() { raised++ }
 	item := itemByLabel(t, trayItems(trayModel{}, app), "Check for Updates…")
 	click(item)
-	if app.tab != tabSettings || raised != 1 || !app.revealUpdates || !rig.held.pending() {
+	if app.tab != tabSettings || raised != 1 || app.revealUpdates || app.settingsSection != sectionUpdates || !rig.held.pending() {
 		t.Fatalf("tab=%d raised=%d reveal=%v pending=%v", app.tab, raised, app.revealUpdates, rig.held.pending())
 	}
 	tt := ui.NewTester(app.view, 860, 620)
-	if app.revealUpdates {
-		t.Fatal("the reveal request was not consumed by the page")
-	}
 	if app.settingsSection != sectionUpdates || !tt.HasText(updatesFooter) {
 		t.Fatalf("the Updates section was not shown: %q", app.settingsSection)
 	}

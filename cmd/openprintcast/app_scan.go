@@ -82,6 +82,7 @@ func (a *bridgeApp) startScan(now time.Time) bool {
 		return false
 	}
 	a.requestNetCheck(now, false)
+	a.refresh()
 	var (
 		printers []core.PrinterInfo
 		err      error

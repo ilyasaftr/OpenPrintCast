@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,17 +27,17 @@ type settingsSection struct {
 	id     string
 	label  string
 	icon   *ui.SVG
-	groups []func(*ui.Context)
+	groups []func()
 }
 
 // settingsSections lists the sections in sidebar order.
 func (a *bridgeApp) settingsSections() []settingsSection {
 	return []settingsSection{
-		{sectionGeneral, "General", slidersIcon, []func(*ui.Context){a.languageGroup, a.startupGroup, a.notificationsGroup, a.historyGroup}},
-		{sectionPrinting, "Printing", printerIcon, []func(*ui.Context){a.printingSettingsGroup}},
-		{sectionNetwork, "Network", globeIcon, []func(*ui.Context){a.computerGroup, a.networkGroup}},
-		{sectionUpdates, "Updates", downloadIcon, []func(*ui.Context){a.updatesGroup}},
-		{sectionAbout, "About", infoIcon, []func(*ui.Context){a.aboutGroup, a.diagnosticsGroup}},
+		{sectionGeneral, "General", slidersIcon, []func(){a.languageGroup, a.startupGroup, a.notificationsGroup, a.historyGroup}},
+		{sectionPrinting, "Printing", printerIcon, []func(){a.printingSettingsGroup}},
+		{sectionNetwork, "Network", globeIcon, []func(){a.computerGroup, a.networkGroup}},
+		{sectionUpdates, "Updates", downloadIcon, []func(){a.updatesGroup}},
+		{sectionAbout, "About", infoIcon, []func(){a.aboutGroup, a.diagnosticsGroup}},
 	}
 }
 
@@ -52,38 +53,40 @@ func sectionIDOrDefault(id string) string {
 
 // viewSettings is the sidebar of sections beside the pane of the chosen
 // one. Every change applies and saves at once, with no Apply button.
-func (a *bridgeApp) viewSettings(c *ui.Context) {
-	if a.revealUpdates {
-		a.revealUpdates, a.settingsSection = false, sectionUpdates
-	}
+func (a *bridgeApp) viewSettings() {
 	sections := a.settingsSections()
 	a.settingsSection = sectionIDOrDefault(a.settingsSection)
-	ui.Row(c).Grow(1).MinHeight(0).Gap(sectionGap).AlignItems(ui.Stretch).Children(func() {
-		a.settingsSidebar(c, sections)
-		a.settingsPane(c, sections)
+	ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Gap(sectionGap), style.Align(style.Stretch)).Children(func() {
+		a.settingsSidebar(sections)
+		a.settingsPane(sections)
 	})
 	a.rememberSettingsSection()
 }
 
 // settingsSidebar is the list of sections; the Updates one carries the same
 // mark as the Settings tab while an update is on offer.
-func (a *bridgeApp) settingsSidebar(c *ui.Context, sections []settingsSection) {
+func (a *bridgeApp) settingsSidebar(sections []settingsSection) {
+	c := ui.Current()
 	offer := a.updates().Status().Notable()
-	ui.Sidebar(c, &a.settingsSection, func() {
+	ui.Sidebar(a.sectionSignal(), func() {
 		for _, s := range sections {
-			a.settingsSidebarItem(c, s, offer && s.id == sectionUpdates)
+			a.settingsSidebarItem(s, offer && s.id == sectionUpdates)
 		}
-	}).Width(settingsSidebarWidth).Shrink(0).Label(localize(c.Locale(), "Settings sections"))
+	}).Style(style.Width(settingsSidebarWidth), style.NoShrink(true)).Label(localize(c.Locale(), "Settings sections")).OnChange(func() {
+		a.settingsSection = sectionIDOrDefault(a.sectionSignal().Peek())
+		a.rememberSettingsSection()
+	})
 }
 
-func (a *bridgeApp) settingsSidebarItem(c *ui.Context, s settingsSection, marked bool) {
+func (a *bridgeApp) settingsSidebarItem(s settingsSection, marked bool) {
+	c := ui.Current()
 	label := localize(c.Locale(), s.label)
-	item := ui.SidebarItem(c, s.id, s.icon, label)
+	item := ui.SidebarItem(s.id, s.icon, label)
 	if !marked {
 		return
 	}
 	item.Label(tabAccessibleName(tabItem{label: label, badge: 1, badgeName: localizedBadgeName(c.Locale(), updateBadgeName)})).Children(func() {
-		countBadge(c, 1)
+		countBadge(1)
 	})
 }
 
@@ -92,20 +95,24 @@ func (a *bridgeApp) settingsSidebarItem(c *ui.Context, s settingsSection, marked
 // The automatic margins center the column in the pane: on a wide or
 // maximized window the settings sit in the middle at their readable width
 // rather than clinging to the sidebar with blank space beside them.
-func (a *bridgeApp) settingsPane(c *ui.Context, sections []settingsSection) {
-	ui.Scroll(c).Grow(1).MinWidth(0).Children(func() {
-		ui.Column(c.Key("settings-section-"+a.settingsSection)).MaxWidth(settingsWidth).WidthPercent(100).AlignSelf(ui.Stretch).Margin(0, ui.Auto).Gap(controlGap).Children(func() {
-			for _, s := range sections {
-				if s.id != a.settingsSection {
-					continue
-				}
-				for i, group := range s.groups {
-					if i > 0 {
-						groupSpacer(c)
+func (a *bridgeApp) settingsPane(sections []settingsSection) {
+	ui.ScrollView().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+		// The pane remakes when the sidebar choice changes; the sidebar
+		// itself stays mounted and keeps keyboard focus.
+		ui.DynamicOn(a.sectionSignal().Get, func(section string) {
+			ui.Column().Key("settings-section-"+section).Style(style.MaxWidth(settingsWidth), style.Width(style.Percent(100)), style.AlignSelf(style.Stretch), style.Margin(0, style.AutoMargin), style.Gap(controlGap)).Children(func() {
+				for _, s := range sections {
+					if s.id != section {
+						continue
 					}
-					group(c)
+					for i, group := range s.groups {
+						if i > 0 {
+							groupSpacer()
+						}
+						group()
+					}
 				}
-			}
+			})
 		})
 	})
 }

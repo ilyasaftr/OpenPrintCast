@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,12 +23,12 @@ func channel(v uint8) float64 {
 	return math.Pow((c+0.055)/1.055, 2.4)
 }
 
-func luminance(c ui.Color) float64 {
+func luminance(c s.Color) float64 {
 	return 0.2126*channel(c.R) + 0.7152*channel(c.G) + 0.0722*channel(c.B)
 }
 
 // contrastRatio is the WCAG contrast ratio of two opaque colors.
-func contrastRatio(a, b ui.Color) float64 {
+func contrastRatio(a, b s.Color) float64 {
 	hi, lo := luminance(a), luminance(b)
 	if lo > hi {
 		hi, lo = lo, hi
@@ -36,10 +37,10 @@ func contrastRatio(a, b ui.Color) float64 {
 }
 
 func TestContrastRatioMatchesKnownValues(t *testing.T) {
-	if got := contrastRatio(ui.Hex("#000000"), ui.Hex("#ffffff")); math.Abs(got-21) > 0.01 {
+	if got := contrastRatio(s.Hex("#000000"), s.Hex("#ffffff")); math.Abs(got-21) > 0.01 {
 		t.Fatalf("black on white = %.2f, want 21", got)
 	}
-	if got := contrastRatio(ui.Hex("#777777"), ui.Hex("#ffffff")); math.Abs(got-4.48) > 0.02 {
+	if got := contrastRatio(s.Hex("#777777"), s.Hex("#ffffff")); math.Abs(got-4.48) > 0.02 {
 		t.Fatalf("#777 on white = %.2f, want 4.48", got)
 	}
 }
@@ -55,9 +56,9 @@ func TestThemesMeetContrast(t *testing.T) {
 		}
 		for _, bg := range []struct {
 			name  string
-			color ui.Color
+			color s.Color
 		}{{"window", theme.Background}, {"list row", theme.Surface}} {
-			text := map[string]ui.Color{
+			text := map[string]s.Color{
 				"Text": theme.Text, "TextMuted": theme.TextMuted, "Warning": theme.Warning, "Success": theme.Success,
 			}
 			for color, fg := range text {
@@ -91,10 +92,10 @@ func TestAccessibleThemeOnlyFillsTheDarkAccent(t *testing.T) {
 
 // blend is the opaque color c shows as over the opaque color under, which
 // is how the translucent focus ring reaches the eye.
-func blend(c, under ui.Color) ui.Color {
+func blend(c, under s.Color) s.Color {
 	a := float64(c.A) / 255
 	mix := func(top, bottom uint8) uint8 { return uint8(math.Round(a*float64(top) + (1-a)*float64(bottom))) }
-	return ui.RGB(mix(c.R, under.R), mix(c.G, under.G), mix(c.B, under.B))
+	return s.RGB(mix(c.R, under.R), mix(c.G, under.G), mix(c.B, under.B))
 }
 
 // TestDarkAccentFillsMeetContrast pins the dark accent's contrast: white
@@ -103,7 +104,7 @@ func blend(c, under ui.Color) ui.Color {
 // focus ring, and the lighter accent kept for text and icons.
 func TestDarkAccentFillsMeetContrast(t *testing.T) {
 	theme := accessibleTheme(ui.DarkTheme())
-	for name, fill := range map[string]ui.Color{
+	for name, fill := range map[string]s.Color{
 		"Accent": theme.Accent, "AccentHover": theme.AccentHover, "AccentPressed": theme.AccentPressed,
 	} {
 		if got := contrastRatio(theme.AccentText, fill); got < minTextContrast {
@@ -113,7 +114,7 @@ func TestDarkAccentFillsMeetContrast(t *testing.T) {
 	if stock := ui.DarkTheme(); contrastRatio(stock.AccentText, stock.Accent) >= minTextContrast {
 		t.Fatal("setup: the stock accent already carries white text; the fill is not needed")
 	}
-	for name, bg := range map[string]ui.Color{"window": theme.Background, "list row": theme.Surface} {
+	for name, bg := range map[string]s.Color{"window": theme.Background, "list row": theme.Surface} {
 		if got := contrastRatio(theme.Accent, bg); got < minSymbolContrast {
 			t.Errorf("fill accent on %s = %.2f:1, want at least %.1f", name, got, minSymbolContrast)
 		}
@@ -134,7 +135,7 @@ func TestDarkAccentFillsMeetContrast(t *testing.T) {
 }
 
 func TestDarkAccentKeepsTheDesktopsAccent(t *testing.T) {
-	custom := ui.DarkTheme().WithAccent(ui.Hex("#e11d48"))
+	custom := ui.DarkTheme().WithAccent(s.Hex("#e11d48"))
 	got := accessibleTheme(custom)
 	if got.Accent != custom.Accent || got.AccentHover != custom.AccentHover || got.AccentPressed != custom.AccentPressed {
 		t.Fatal("an accent the desktop chose was overridden")
@@ -153,7 +154,7 @@ func TestLightAccentIsLeftAlone(t *testing.T) {
 
 func TestAccessibleThemeKeepsColorsTheUserChanged(t *testing.T) {
 	custom := ui.LightTheme()
-	custom.TextMuted = ui.Hex("#222222") // as a high-contrast setting would
+	custom.TextMuted = s.Hex("#222222") // as a high-contrast setting would
 	got := accessibleTheme(custom)
 	if got.TextMuted != custom.TextMuted {
 		t.Fatal("a color changed by the desktop's contrast setting was overridden")

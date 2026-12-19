@@ -87,12 +87,12 @@ func TestDoesNotPollWithoutAProblemOrInTheTray(t *testing.T) {
 	tt = ui.NewTester(broken.app.view, 860, 620)
 	runFirstCheck(tt, broken.app)
 	base = broken.checker.calls
-	broken.app.network().state.SetVisible(false) // hidden in the tray
+	broken.app.setWindowVisible(false) // hidden in the tray
 	tt.Advance(10 * netCheckPollEvery)
 	if broken.checker.calls != base {
 		t.Fatalf("polled %d times while hidden", broken.checker.calls-base)
 	}
-	broken.app.network().state.SetVisible(true) // shown again after ten minutes
+	broken.app.setWindowVisible(true) // shown again after ten minutes
 	tt.Frame()
 	if broken.checker.calls != base+1 {
 		t.Fatalf("calls = %d, want one check when the window came back", broken.checker.calls)
@@ -104,17 +104,16 @@ func TestShowingTheWindowAfterFiveMinutesChecksAgain(t *testing.T) {
 	tt := ui.NewTester(rig.app.view, 860, 620)
 	runFirstCheck(tt, rig.app)
 	base := rig.checker.calls
-	state := rig.app.network().state
-	state.SetVisible(false)
+	rig.app.setWindowVisible(false)
 	tt.Advance(time.Minute)
-	state.SetVisible(true)
+	rig.app.setWindowVisible(true)
 	tt.Frame()
 	if rig.checker.calls != base {
 		t.Fatal("checked again after one minute")
 	}
-	state.SetVisible(false)
+	rig.app.setWindowVisible(false)
 	tt.Advance(netCheckStaleAfter)
-	state.SetVisible(true)
+	rig.app.setWindowVisible(true)
 	tt.Frame()
 	if rig.checker.calls != base+1 {
 		t.Fatalf("calls = %d, want %d", rig.checker.calls, base+1)

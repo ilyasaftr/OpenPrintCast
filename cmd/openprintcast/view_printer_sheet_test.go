@@ -105,3 +105,33 @@ func TestSheetEnterCommitsAndInvalidNameBlocksDone(t *testing.T) {
 		t.Fatalf("Enter did not commit the trimmed name: open=%t %q", app.printerDialogOpen, app.printers[1].AirPrintName)
 	}
 }
+
+// A scan finishing while the sheet is open replaces a.printers. Done must
+// commit to the replacement, not the pointer captured when the dialog
+// opened, and a printer the scan removed closes the sheet.
+func TestSheetCommitsToPrinterAfterRescanReplacesList(t *testing.T) {
+	app := newTestApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	openSheet(t, tt, "EPSON L3210 Series")
+	replaced := make([]core.PrinterInfo, len(app.printers))
+	copy(replaced, app.printers)
+	app.printers = replaced
+	app.refresh()
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Family printer")
+	if err := tt.Click("Done"); err != nil {
+		t.Fatal(err)
+	}
+	if app.printers[0].AirPrintName != "Family printer" {
+		t.Fatalf("Done edited the detached printer, current list has %q", app.printers[0].AirPrintName)
+	}
+
+	openSheet(t, tt, "EPSON L3210 Series")
+	app.printers = app.printers[1:]
+	app.refresh()
+	tt.Frame()
+	if app.printerDialogOpen || tt.HasText("Name and Location") {
+		t.Fatal("sheet stayed open after a rescan removed its printer")
+	}
+}

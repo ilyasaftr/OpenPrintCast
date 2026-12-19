@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -39,16 +40,17 @@ func (a *bridgeApp) compatibilityOf(p *core.PrinterInfo) (compatState, []string)
 // compatibilityNote is the warning line of a printer row, or nil when the
 // row needs none: only a shared printer whose driver leaves out something
 // IPP/2.0 needs gets one, because sharing off advertises nothing.
-func (a *bridgeApp) compatibilityNote(c *ui.Context, p *core.PrinterInfo) func() {
+func (a *bridgeApp) compatibilityNote(p *core.PrinterInfo) func() {
 	state, gaps := a.compatibilityOf(p)
 	if !p.Enabled || state != compatGaps {
 		return nil
 	}
-	t := c.Theme()
+
 	return func() {
-		ui.Row(c).Gap(statusCellGap).AlignItems(ui.Start).Children(func() {
-			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(t.Warning).Shrink(0)
-			captionText(c, compatRowLine, t.Warning).Grow(1).MinWidth(0)
+		c := ui.Current()
+		ui.Row().Style(s.Gap(statusCellGap), s.Align(s.Start)).Children(func() {
+			ui.Icon(alertIcon).Style(s.FontSize(captionFontSize), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+			captionText(compatRowLine, s.Palette.Warning).Style(s.Grow(1), s.MinWidth(0))
 		}).Label(localizeFormat(c.Locale(), "Compatibility of %s: %s", p.WindowsName, localize(c.Locale(), compatRowLine))).
 			Tooltip(localizedCompatibilityDetail(c.Locale(), gaps))
 	}
@@ -57,49 +59,48 @@ func (a *bridgeApp) compatibilityNote(c *ui.Context, p *core.PrinterInfo) func()
 // sheetCompatibility is the "Compatibility" section of the printer sheet:
 // one row per requirement, with a symbol and words, and the next step when
 // something is missing.
-func (a *bridgeApp) sheetCompatibility(c *ui.Context, p *core.PrinterInfo) {
-	t := c.Theme()
+func (a *bridgeApp) sheetCompatibility(p *core.PrinterInfo) {
 	state, gaps := a.compatibilityOf(p)
-	ui.Column(c).Gap(captionTextGap).Children(func() {
-		captionText(c, compatSheetTitle, t.TextMuted).Bold().SingleLine()
+	ui.Column().Style(s.Gap(captionTextGap)).Children(func() {
+		captionText(compatSheetTitle, s.Palette.TextMuted).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		switch state {
 		case compatReady, compatGaps:
 			for _, r := range compatRequirements {
-				requirementRow(c, r, slices.Contains(gaps, r.key))
+				requirementRow(r, slices.Contains(gaps, r.key))
 			}
 		default:
-			compatibilityPlaceholder(c, p, state)
+			compatibilityPlaceholder(p, state)
 		}
 		if state == compatGaps {
-			captionText(c, compatNextStep, t.TextMuted)
+			captionText(compatNextStep, s.Palette.TextMuted)
 		}
 	})
 }
 
 // requirementRow is one requirement with its symbol and its status text.
-func requirementRow(c *ui.Context, r compatRequirement, missing bool) {
-	t := c.Theme()
-	icon, color := checkCircleIcon, t.Success
+func requirementRow(r compatRequirement, missing bool) {
+	c := ui.Current()
+	icon, color := checkCircleIcon, s.Palette.Success
 	if missing {
-		icon, color = alertIcon, t.Warning
+		icon, color = alertIcon, s.Palette.Warning
 	}
-	ui.Row(c).Gap(statusCellGap).Children(func() {
-		ui.Icon(c, icon).FontSize(captionFontSize).TextColor(color).Shrink(0)
-		captionText(c, localizedRequirementStatus(c.Locale(), r, missing), t.TextMuted).SingleLine()
+	ui.Row().Style(s.Gap(statusCellGap)).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(captionFontSize), s.TextColor(color), s.NoShrink(true))
+		captionText(localizedRequirementStatus(c.Locale(), r, missing), s.Palette.TextMuted).Style(s.SingleLine(true))
 	})
 }
 
 // compatibilityPlaceholder says the check has no answer yet, without a
 // warning: "Checking…" for a shared printer that is about to be checked,
 // "Not checked" otherwise.
-func compatibilityPlaceholder(c *ui.Context, p *core.PrinterInfo, state compatState) {
+func compatibilityPlaceholder(p *core.PrinterInfo, state compatState) {
 	text := compatNotChecked
 	if state == compatPending && p.Enabled {
 		text = compatChecking
 	}
-	t := c.Theme()
-	ui.Row(c).Gap(statusCellGap).Children(func() {
-		ui.Icon(c, helpIcon).FontSize(captionFontSize).TextColor(t.TextMuted).Shrink(0)
-		captionText(c, text, t.TextMuted).SingleLine()
+
+	ui.Row().Style(s.Gap(statusCellGap)).Children(func() {
+		ui.Icon(helpIcon).Style(s.FontSize(captionFontSize), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		captionText(text, s.Palette.TextMuted).Style(s.SingleLine(true))
 	})
 }
