@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
@@ -297,9 +298,16 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 			continue
 		}
 		if req.Method == "events" {
-			_ = encoder.Encode(Response{Version: ProtocolVersion, ID: req.ID,
-				Result: json.RawMessage(`{"subscribed":true}`)})
-			s.streamEvents(ctx, conn, encoder)
+			// Register before acknowledging: an event emitted after
+			// the ack but before registration would be lost, and a
+			// status poll cannot replay its notification.
+			events, unsubscribe := s.Handler.SubscribeEvents()
+			if err := encoder.Encode(Response{Version: ProtocolVersion, ID: req.ID,
+				Result: json.RawMessage(`{"subscribed":true}`)}); err != nil {
+				unsubscribe()
+				return
+			}
+			s.streamEvents(ctx, conn, encoder, events, unsubscribe)
 			return
 		}
 		result, callErr := s.Handler.Call(req.Method, req.Params)
@@ -325,9 +333,9 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 	}
 }
 
-// streamEvents pushes engine events until the client goes away.
-func (s *Server) streamEvents(ctx context.Context, conn net.Conn, encoder *json.Encoder) {
-	events, unsubscribe := s.Handler.SubscribeEvents()
+// streamEvents pushes engine events from an already-registered
+// subscription until the client goes away.
+func (s *Server) streamEvents(ctx context.Context, conn net.Conn, encoder *json.Encoder, events <-chan Event, unsubscribe func()) {
 	defer unsubscribe()
 	done := make(chan struct{})
 	go func() {
@@ -357,6 +365,12 @@ type Client struct {
 	conn   net.Conn
 	reader *bufio.Reader
 	nextID int
+	// dead marks a connection that must not be reused: after a
+	// transport failure or a desynchronised reply, a late response
+	// could otherwise be consumed as the next call's answer.
+	dead atomic.Bool
+	// callTimeout bounds one call; tests shorten it.
+	callTimeout time.Duration
 }
 
 // ErrUnavailable means no engine answered on the IPC channel.
@@ -368,13 +382,16 @@ func Dial(timeout time.Duration) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	return &Client{conn: conn, reader: bufio.NewReader(conn)}, nil
+	return &Client{conn: conn, reader: bufio.NewReader(conn), callTimeout: 10 * time.Second}, nil
 }
 
 // call sends one request and decodes the result into out (may be nil).
 func (c *Client) Call(method string, params, out any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.dead.Load() {
+		return fmt.Errorf("%w: connection closed after an earlier failure", ErrUnavailable)
+	}
 	c.nextID++
 	req := Request{Version: ProtocolVersion, ID: c.nextID, Method: method}
 	if params != nil {
@@ -384,18 +401,32 @@ func (c *Client) Call(method string, params, out any) error {
 		}
 		req.Params = data
 	}
-	_ = c.conn.SetDeadline(time.Now().Add(10 * time.Second))
+	timeout := c.callTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	_ = c.conn.SetDeadline(time.Now().Add(timeout))
 	defer c.conn.SetDeadline(time.Time{})
 	if err := json.NewEncoder(c.conn).Encode(req); err != nil {
+		c.invalidate()
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	line, err := readLine(c.reader)
 	if err != nil {
+		// The reply may still arrive later; this connection can no
+		// longer be trusted to pair replies with requests.
+		c.invalidate()
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	var resp Response
 	if err := json.Unmarshal(line, &resp); err != nil {
+		c.invalidate()
 		return fmt.Errorf("unreadable service reply: %w", err)
+	}
+	if resp.Version != ProtocolVersion || resp.ID != req.ID {
+		c.invalidate()
+		return fmt.Errorf("%w: service reply id %d version %d does not answer request id %d version %d",
+			ErrUnavailable, resp.ID, resp.Version, req.ID, ProtocolVersion)
 	}
 	if resp.Error != nil {
 		return resp.Error
@@ -406,7 +437,17 @@ func (c *Client) Call(method string, params, out any) error {
 	return nil
 }
 
-func (c *Client) Close() { c.conn.Close() }
+// invalidate closes the connection and refuses further calls on it,
+// so the next refresh reconnects instead of consuming a stale reply.
+func (c *Client) invalidate() {
+	c.dead.Store(true)
+	c.conn.Close()
+}
+
+func (c *Client) Close() {
+	c.dead.Store(true)
+	c.conn.Close()
+}
 
 // status fetches the engine snapshot.
 func (c *Client) Status() (Status, error) {
@@ -424,15 +465,28 @@ func SubscribeEvents(ctx context.Context, fn func(Event)) error {
 		return err
 	}
 	defer client.Close()
+	return subscribeEvents(ctx, client, fn)
+}
+
+// subscribeEvents streams events over an already-dialled client.
+func subscribeEvents(ctx context.Context, client *Client, fn func(Event)) error {
 	var ack struct {
 		Subscribed bool `json:"subscribed"`
 	}
 	if err := client.Call("events", nil, &ack); err != nil {
 		return err
 	}
+	// The cancellation waiter must not outlive the subscription:
+	// when the connection ends first, done releases it instead of
+	// leaking one goroutine (and the client) per reconnect.
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
-		<-ctx.Done()
-		client.Close()
+		select {
+		case <-ctx.Done():
+			client.Close()
+		case <-done:
+		}
 	}()
 	for {
 		line, err := readLine(client.reader)
