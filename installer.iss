@@ -110,7 +110,8 @@ procedure StopService();
 var
   ResultCode: Integer;
   I: Integer;
-  Output: String;
+  J: Integer;
+  Output: TExecOutput;
 begin
   if not ServiceExists() then
     Exit;
@@ -119,8 +120,9 @@ begin
   begin
     if ExecAndCaptureOutput('sc.exe', 'query OpenPrintCast', '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) then
     begin
-      if Pos('STOPPED', Output) > 0 then
-        Exit;
+      for J := 0 to GetArrayLength(Output.StdOut) - 1 do
+        if Pos('STOPPED', Output.StdOut[J]) > 0 then
+          Exit;
     end;
     Sleep(500);
   end;
