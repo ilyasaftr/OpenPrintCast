@@ -52,7 +52,7 @@ type AppConfig struct {
 	// Tab the window was last left on ("printers", "jobs" or "settings");
 	// the UI falls back to the first tab for anything else.
 	LastTab string `json:"last_tab,omitempty"`
-	// Deprecated: Settings always opens on General now, so the last
+	// Legacy field: Settings always opens on General now, so the last
 	// section is neither restored nor saved. The field stays so older
 	// config files still parse; the tray clears it on load, which
 	// drops the key on the next preferences save.

@@ -20,7 +20,6 @@ type (
 	historyRecorder   = engine.HistoryRecorder
 	jobHistory        = engine.History
 	legacyImport      = ipc.LegacyImport
-	localOnlyBackend  = engine.LocalOnlyBackend
 )
 
 const (
