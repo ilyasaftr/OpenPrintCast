@@ -33,10 +33,12 @@ import (
 //     before, with the banner offering the fix.
 //
 // Config never merges at runtime: each mode reads and writes only its
-// own file. Installing the service imports the per-user config once
-// (existing import rule), after which the machine config is the
-// service's; standalone changes made after that import stay in the
-// per-user file and apply again only in fallback.
+// own file. Installing the service marks a one-shot import pending
+// when no trusted machine config exists, and the tray performs it
+// from the original user's profile over IPC (see maybeImportLegacy);
+// after that the machine config is the service's, and standalone
+// changes made later stay in the per-user file and apply again only
+// in fallback.
 
 const standaloneMode = "standalone"
 

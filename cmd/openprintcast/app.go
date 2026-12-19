@@ -74,6 +74,9 @@ type bridgeApp struct {
 	// is unreachable; setupBusy guards the elevated setup action.
 	service   serviceState
 	setupBusy bool
+	// importAttempted guards the one-shot legacy settings import so
+	// snapshot polls do not repeat it (see maybeImportLegacy).
+	importAttempted atomic.Bool
 	// runSetup replaces the elevated service setup in tests (nil: the
 	// production helper); serviceStatus replaces the SCM query.
 	runSetup      func(action string) error

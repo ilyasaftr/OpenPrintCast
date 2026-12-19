@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
+	"github.com/ilyasaftr/OpenPrintCast/internal/jobhistory"
 	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
 	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
@@ -209,6 +210,43 @@ func (a *bridgeApp) applyServiceSnapshot(status ipcStatus) {
 	a.publishPrinters()
 	a.syncTray()
 	a.invalidateWindow()
+	a.maybeImportLegacy(status)
+}
+
+// maybeImportLegacy performs the one-shot legacy settings import when
+// the service reports it pending. This tray runs as the original
+// user — including when the installer elevated with another
+// administrator's credentials — so its per-user config and history
+// are the installing user's, which the elevated installer could not
+// read. It runs at most once per tray process; the engine clears the
+// pending state as it applies, and a tray with no legacy config still
+// imports (defaults) so the window closes instead of staying open
+// for a later user. Silent installs reach here on first tray launch.
+func (a *bridgeApp) maybeImportLegacy(status ipcStatus) {
+	if !status.ImportPending || status.Mode != "service" {
+		return
+	}
+	if !a.importAttempted.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		paths := userDataPaths()
+		imported := legacyImport{Config: loadConfig(paths.Config)}
+		if entries, _, err := jobhistory.Open(paths.History, core.MaxLogEntries).Load(); err == nil {
+			imported.History = entries
+		}
+		if err := a.client.Call("config.import_legacy", imported, nil); err != nil {
+			var ipcErr *ipcError
+			if errors.As(err, &ipcErr) && ipcErr.Code == "import_not_pending" {
+				return // another tray or an admin change closed the window
+			}
+			componentLogger(componentApp).Warn("legacy settings import failed; will retry", "err", err)
+			a.importAttempted.Store(false)
+			return
+		}
+		componentLogger(componentApp).Info("imported legacy settings into the service")
+		a.requestServiceRefresh()
+	}()
 }
 
 // clientLoop keeps the tray in sync with the engine: an events
@@ -396,8 +434,14 @@ func (a *bridgeApp) clientCallErr(method string, params any) error {
 const serviceSetupTimeout = 2 * time.Minute
 
 // setupAction is the CLI verb that fixes the current service state.
+// Unknown (the SCM query failed) maps to repair, never install: the
+// service may well exist, install would fail on that, while repair is
+// idempotent — it creates a missing service and updates an existing
+// one in place, then starts it.
 func (a *bridgeApp) setupAction() string {
 	switch {
+	case a.service.State == "unknown":
+		return "repair"
 	case !a.service.Installed:
 		return "install"
 	case a.service.Running:

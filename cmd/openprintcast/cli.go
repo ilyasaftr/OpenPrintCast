@@ -32,13 +32,11 @@ type cliEnv struct {
 	// serve runs the headless engine until ctx is cancelled.
 	serve func(ctx context.Context, paths dataPaths, localOnly bool) error
 	// paths resolves the data layout for a mode.
-	paths func(serviceMode bool) dataPaths
-	host  func() string
-	// importConfig copies the user config to the service location.
-	importConfig func() (bool, error)
-	exePath      func() (string, error)
-	spooler      func() (string, error)
-	portFree     func(port int) bool
+	paths    func(serviceMode bool) dataPaths
+	host     func() string
+	exePath  func() (string, error)
+	spooler  func() (string, error)
+	portFree func(port int) bool
 	// ipc dials the running engine for control commands; nil (tests)
 	// means no engine is reachable.
 	ipc func(timeout time.Duration) (*ipcClient, error)
@@ -64,13 +62,12 @@ func defaultCLIEnv() cliEnv {
 			eng.Run(ctx)
 			return nil
 		},
-		ipc:          dialIPC,
-		setupLog:     logServiceSetup,
-		paths:        dataPathsFor,
-		host:         bridgenet.HostLabel,
-		importConfig: importUserConfigForService,
-		exePath:      serviceExePath,
-		spooler:      spoolerState,
+		ipc:      dialIPC,
+		setupLog: logServiceSetup,
+		paths:    dataPathsFor,
+		host:     bridgenet.HostLabel,
+		exePath:  serviceExePath,
+		spooler:  spoolerState,
 		portFree: func(port int) bool {
 			ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 			if err != nil {
@@ -196,7 +193,11 @@ func cliServe(args []string, env cliEnv) int {
 			return usageError(env, "serve --headless [--service]")
 		}
 	}
-	paths := env.paths(true)
+	// Ordinary headless debugging stays in the per-user data; only
+	// --service touches the machine-wide service config, matching the
+	// help text. engine.New persists printer discovery into whichever
+	// config it is given, so this choice is not cosmetic.
+	paths := env.paths(flags.serviceMode)
 	fmt.Fprintf(env.out, "OpenPrintCast %s serving headless on port %d (config %s); Ctrl+C to stop\n",
 		version, bridgenet.DefaultPort, paths.Config)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -314,6 +315,46 @@ type printerReport struct {
 	Driver       string `json:"driver,omitempty"`
 }
 
+// cliPrinterReports lists what is shared. A running engine is the
+// source of truth — its snapshot already includes the Print to Folder
+// destination, which backend discovery never sees. Offline, discovery
+// over the service config plus the folder destination from that same
+// config gives the same list.
+func cliPrinterReports(env cliEnv) []printerReport {
+	if env.ipc != nil {
+		if client, err := env.ipc(ipcDialTimeout); err == nil {
+			defer client.Close()
+			if live, err := client.Status(); err == nil {
+				reports := make([]printerReport, 0, len(live.Printers))
+				for _, p := range live.Printers {
+					reports = append(reports, printerReport{
+						ID: p.ID, WindowsName: p.WindowsName, AirPrintName: p.AirPrintName,
+						Location: p.Location, Enabled: p.Enabled, Virtual: p.IsVirtual,
+						Remote: p.IsRemote, Default: p.IsDefault, Driver: p.DriverName,
+					})
+				}
+				return reports
+			}
+		}
+	}
+	paths := env.paths(true)
+	cfg := loadConfig(paths.Config)
+	backend := localOnlyBackend{Backend: env.backend()}
+	printers := discoverPrinters(backend, env.host(), cfg.Printers)
+	if folder, ok := folderPrinterFor(cfg, env.host()); ok {
+		printers = append(printers, folder)
+	}
+	reports := make([]printerReport, 0, len(printers))
+	for _, p := range printers {
+		reports = append(reports, printerReport{
+			ID: p.ID, WindowsName: p.WindowsName, AirPrintName: p.AirPrintName,
+			Location: p.Location, Enabled: p.Enabled, Virtual: p.IsVirtual,
+			Remote: p.IsRemote, Default: p.IsDefault, Driver: p.DriverName,
+		})
+	}
+	return reports
+}
+
 func cliPrinters(args []string, env cliEnv) int {
 	flags := parseCLIFlags(args)
 	if len(flags.rest) > 0 && (flags.rest[0] == "share" || flags.rest[0] == "unshare") {
@@ -326,18 +367,7 @@ func cliPrinters(args []string, env cliEnv) int {
 	if len(flags.rest) > 0 {
 		return usageError(env, "printers [--json] [--service] | printers share|unshare <name>")
 	}
-	paths := env.paths(true)
-	cfg := loadConfig(paths.Config)
-	backend := localOnlyBackend{Backend: env.backend()}
-	printers := discoverPrinters(backend, env.host(), cfg.Printers)
-	reports := make([]printerReport, 0, len(printers))
-	for _, p := range printers {
-		reports = append(reports, printerReport{
-			ID: p.ID, WindowsName: p.WindowsName, AirPrintName: p.AirPrintName,
-			Location: p.Location, Enabled: p.Enabled, Virtual: p.IsVirtual,
-			Remote: p.IsRemote, Default: p.IsDefault, Driver: p.DriverName,
-		})
-	}
+	reports := cliPrinterReports(env)
 	if flags.json {
 		return writeJSON(env, reports)
 	}
@@ -615,9 +645,9 @@ func cliService(args []string, env cliEnv) int {
 	}
 }
 
-// cliServiceInstall imports the user config (once), creates the service
-// and starts it. Administrator rights are required; the SCM error says
-// so when they are missing.
+// cliServiceInstall prepares the protected data directory, creates
+// the service and starts it. Administrator rights are required; the
+// SCM error says so when they are missing.
 func cliServiceInstall(env cliEnv) int {
 	return cliServiceInstallOrRepair(env, false)
 }
@@ -634,13 +664,37 @@ func cliServiceRepair(env cliEnv) int {
 }
 
 func cliServiceInstallOrRepair(env cliEnv, repair bool) int {
-	imported, err := env.importConfig()
+	// Protected directory first, provenance before trust: a local
+	// user can pre-create %ProgramData%\OpenPrintCast\config.json
+	// before first install, and its contents (shared printers, the
+	// Print to Folder path) must never become authoritative merely
+	// by existing. PrepareDataDir locks the directory down and
+	// quarantines untrusted files; legitimate service files from a
+	// previous install are preserved.
+	prep, err := env.service.PrepareDataDir()
 	if err != nil {
-		fmt.Fprintf(env.errOut, "import user config: %v\n", err)
+		fmt.Fprintf(env.errOut, "prepare service data: %v\n", err)
 		return exitFailed
 	}
-	if imported {
-		fmt.Fprintf(env.out, "Imported your settings to %s\n", serviceDataPaths().Config)
+	for _, name := range prep.Quarantined {
+		fmt.Fprintf(env.out, "Moved aside untrusted pre-existing %s in %s (kept as %s.untrusted-*).\n",
+			name, serviceDataDir(), name)
+	}
+	// No config import from this process: it runs elevated, and when
+	// UAC used another administrator's credentials its profile is
+	// that administrator's, not the installing user's. When no
+	// trusted service config exists, mark the one-shot import
+	// pending instead; the tray, running as the original user,
+	// performs it over IPC on first connect. Silent installs import
+	// on the first tray launch.
+	importPending := false
+	if !prep.ConfigPresent {
+		marker := importPendingPath(env.paths(true))
+		if err := os.WriteFile(marker, []byte("legacy settings import pending\n"), 0o600); err != nil {
+			fmt.Fprintf(env.errOut, "mark settings import pending: %v\n", err)
+			return exitFailed
+		}
+		importPending = true
 	}
 	exe, err := env.exePath()
 	if err != nil {
@@ -667,6 +721,9 @@ func cliServiceInstallOrRepair(env cliEnv, repair bool) int {
 		return exitFailed
 	}
 	fmt.Fprintln(env.out, "Service started. Printing now works before anyone signs in.")
+	if importPending {
+		fmt.Fprintln(env.out, "Your existing OpenPrintCast settings will be imported when you open the app.")
+	}
 	fmt.Fprintln(env.out, "Note: per-user printer connections are not shared in service mode; use local USB or TCP/IP queues.")
 	return exitOK
 }

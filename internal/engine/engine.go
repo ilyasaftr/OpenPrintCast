@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -33,6 +34,10 @@ type Engine struct {
 	printers []core.PrinterInfo
 	shared   *bridgenet.SharedState
 	history  *HistoryRecorder
+	// importPending mirrors the import-pending marker file: the
+	// one-shot legacy import from the original user's profile is
+	// still owed (see ImportPendingFileName). Guarded by mu.
+	importPending bool
 
 	eventsMu  sync.Mutex
 	listeners map[chan ipc.Event]bool
@@ -119,10 +124,12 @@ func New(opts Options) *Engine {
 	if mode == "" {
 		mode = "headless"
 	}
+	_, markerErr := os.Stat(ImportPendingPath(paths))
 	e := &Engine{
 		cfg: cfg, paths: paths, backend: backend, host: host, mode: mode, version: opts.Version,
-		noIPC:    opts.NoIPC,
-		printers: printers, shared: shared, history: history,
+		importPending: markerErr == nil,
+		noIPC:         opts.NoIPC,
+		printers:      printers, shared: shared, history: history,
 		onVerboseLogging: opts.OnVerboseLogging,
 	}
 	if e.onVerboseLogging != nil {

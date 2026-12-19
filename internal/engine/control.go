@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
@@ -66,6 +67,7 @@ func (e *Engine) StatusSnapshot() ipc.Status {
 		Printers: printers, Jobs: jobs,
 		Details: e.detailsSnapshot(), Listen: e.listenStatus(),
 		ConfigPath: e.paths.Config, LogDir: e.paths.LogDir,
+		ImportPending: e.importPending,
 	}
 }
 
@@ -80,6 +82,7 @@ func (e *Engine) SetPaused(paused bool) {
 func (e *Engine) SetPrinterShared(name string, shared bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.clearImportPendingLocked()
 	for i := range e.printers {
 		if e.printers[i].WindowsName == name || e.printers[i].ID == name {
 			e.printers[i].Enabled = shared
@@ -98,6 +101,7 @@ func (e *Engine) SetPrinterShared(name string, shared bool) error {
 func (e *Engine) ApplyPrinterEntries(entries []core.PrinterEntry) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.clearImportPendingLocked()
 	byName := make(map[string]core.PrinterEntry, len(entries))
 	for _, entry := range entries {
 		byName[WindowsNameKey(entry.WindowsName)] = entry
@@ -119,6 +123,7 @@ func (e *Engine) ApplyPrinterEntries(entries []core.PrinterEntry) {
 func (e *Engine) ApplyConfigPatch(patch ipc.ConfigPatch) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.clearImportPendingLocked()
 	cfg := &e.cfg
 	if patch.MaxRenderDPI != nil {
 		cfg.MaxRenderDPI = core.ClampRenderDPI(*patch.MaxRenderDPI)
@@ -261,6 +266,73 @@ func ClearedFromEntries(entries []core.JobEntry) core.ClearedJobs {
 	return log.TakeFinished()
 }
 
+// clearImportPendingLocked ends the one-shot legacy import window:
+// an administrator changing service settings (or the import itself
+// landing) means the service config is authoritative now, and a
+// later tray must not overwrite it with a legacy profile. Removing
+// the marker is best-effort; the in-memory flag is what this process
+// enforces, and a marker that survives removal failure would only
+// re-offer the same legacy import after a restart.
+func (e *Engine) clearImportPendingLocked() {
+	if !e.importPending {
+		return
+	}
+	e.importPending = false
+	if err := os.Remove(ImportPendingPath(e.paths)); err != nil && !os.IsNotExist(err) {
+		slog.Default().With("component", "config").Warn(
+			"could not remove legacy import marker", "err", err)
+	}
+}
+
+// ImportLegacy applies the original user's pre-service config and
+// history, once, while the import is pending. It runs in the tray's
+// user context by design (the elevated installer may have run under
+// another administrator's profile), so the pending gate — set only
+// when install found no trusted service config, cleared by the
+// import or any administrator settings change — is the
+// authorization. History is adopted only into an empty job log, so
+// jobs the service already recorded are never displaced.
+func (e *Engine) ImportLegacy(imported ipc.LegacyImport) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.importPending {
+		return &ipc.Error{Code: "import_not_pending",
+			Message: "the legacy settings import is not pending"}
+	}
+	cfg := imported.Config
+	cfg.Normalize()
+	e.cfg = cfg
+	e.printers = DiscoverPrinters(e.backend, e.host, cfg.Printers)
+	e.invalidateCompat()
+	if setter, ok := e.backend.(RenderSettingsSetter); ok {
+		setter.SetRenderSettings(RenderSettingsFrom(cfg))
+	}
+	ApplyReadSupplyLevels(e.backend, cfg)
+	if e.onVerboseLogging != nil {
+		e.onVerboseLogging(cfg.VerboseLogging)
+	}
+	if e.history != nil {
+		e.history.SetEnabled(cfg.KeepJobHistory)
+	}
+	if cfg.KeepJobHistory && len(imported.History) > 0 && len(e.shared.Jobs.List()) == 0 {
+		e.shared.Jobs.Restore(imported.History)
+		if e.history != nil {
+			if err := e.history.Restore(imported.History); err != nil {
+				slog.Default().With("component", "history").Warn(
+					"could not store imported job history", "err", err)
+			}
+		}
+	}
+	e.clearImportPendingLocked()
+	e.publishPrintersLocked()
+	e.persistPrintersLocked()
+	e.emit(ipc.Event{Event: "config"})
+	slog.Default().With("component", "config").Info(
+		"imported legacy per-user settings", "printers", len(cfg.Printers),
+		"history", len(imported.History))
+	return nil
+}
+
 // ipcCall dispatches one authorized IPC method.
 func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 	decode := func(out any) error {
@@ -311,6 +383,15 @@ func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 		}
 		e.ApplyPrinterEntries(p.Printers)
 		return e.StatusSnapshot().Printers, nil
+	case "config.import_legacy":
+		var imported ipc.LegacyImport
+		if err := decode(&imported); err != nil {
+			return nil, err
+		}
+		if err := e.ImportLegacy(imported); err != nil {
+			return nil, err
+		}
+		return e.StatusSnapshot(), nil
 	case "config.set":
 		var patch ipc.ConfigPatch
 		if err := decode(&patch); err != nil {

@@ -222,3 +222,19 @@ func TestUpdateLeavesStoppedServiceStopped(t *testing.T) {
 		t.Fatalf("stopped service registration was touched: calls %v", fake.actions)
 	}
 }
+
+func TestUpdateAbortsWhenServiceStatusUnknown(t *testing.T) {
+	fake := &fakeServiceController{statusErr: errors.New("scm unavailable")}
+	withFakeUpdateService(t, fake)
+	update := &fakeSignedUpdate{}
+	updater := &fakeSignedUpdater{update: update}
+	if err := installSignedMyGoUpdate(context.Background(), false, updater); err == nil {
+		t.Fatal("update proceeded although service status was unknown")
+	}
+	if update.installs != 0 {
+		t.Fatal("files were replaced although shutdown was unconfirmed")
+	}
+	if _, err := serviceInstalled(); err == nil {
+		t.Fatal("serviceInstalled reported absence on a status error")
+	}
+}

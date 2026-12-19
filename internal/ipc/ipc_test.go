@@ -27,6 +27,15 @@ func TestAuthorizeIPC(t *testing.T) {
 			t.Errorf("%s must fail closed when client is unknown", method)
 		}
 	}
+	// The one-shot legacy import is for the unelevated original user,
+	// but only from an identified local client; the engine's pending
+	// gate does the rest.
+	if err := Authorize("config.import_legacy", user); err != nil {
+		t.Errorf("import_legacy must allow identified non-admin: %v", err)
+	}
+	if err := Authorize("config.import_legacy", unknown); err == nil {
+		t.Error("import_legacy must fail closed when client is unknown")
+	}
 }
 
 func TestReadLineCapsUnboundedLine(t *testing.T) {

@@ -47,8 +47,16 @@ var uiPrefKeys = []string{
 // file starts from an empty object.
 func (s fileConfigStore) SaveUIPrefs(cfg core.AppConfig) error {
 	values := map[string]json.RawMessage{}
+	var previous []byte
 	if data, err := os.ReadFile(s.path); err == nil {
-		_ = json.Unmarshal(data, &values)
+		if err := json.Unmarshal(data, &values); err == nil && values != nil {
+			previous = data
+		}
+		if values == nil {
+			// A stored "null" decodes to a nil map without an error;
+			// assigning preferences into it would panic.
+			values = map[string]json.RawMessage{}
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -74,7 +82,13 @@ func (s fileConfigStore) SaveUIPrefs(cfg core.AppConfig) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), configDirMode); err != nil {
 		return err
 	}
-	return os.WriteFile(s.path, append(data, '\n'), 0o600)
+	// Keep the previous valid content as .bak, like SaveConfig does,
+	// then replace atomically: a failed write (disk full, crash) must
+	// leave the old preferences intact, not a truncated file.
+	if previous != nil {
+		_ = core.WriteFileAtomic(s.path+".bak", previous, 0o600)
+	}
+	return core.WriteFileAtomic(s.path, append(data, '\n'), 0o600)
 }
 
 func (s fileConfigStore) Location() string { return s.path }

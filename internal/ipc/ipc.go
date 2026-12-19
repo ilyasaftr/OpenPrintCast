@@ -174,6 +174,21 @@ type Status struct {
 	// tray's About page and Open Log point at the service's files.
 	ConfigPath string `json:"config_path,omitempty"`
 	LogDir     string `json:"log_dir,omitempty"`
+	// ImportPending: the one-shot legacy per-user import is still
+	// owed; the tray performs it as the original user (see
+	// LegacyImport). Only ever true in service mode.
+	ImportPending bool `json:"import_pending,omitempty"`
+}
+
+// LegacyImport is the tray's one-shot import of the original user's
+// pre-service config and finished-job history into a freshly
+// installed service. The engine accepts it only while its import is
+// pending (no trusted service config existed at install time) and
+// clears that state as it applies, so it cannot be replayed to
+// overwrite later administrator changes.
+type LegacyImport struct {
+	Config  core.AppConfig  `json:"config"`
+	History []core.JobEntry `json:"history,omitempty"`
 }
 
 // ClientInfo is what the platform layer knows about a connection, for
@@ -188,7 +203,12 @@ type ClientInfo struct {
 // user, per the locked permission model.
 func MethodAdmin(method string) bool {
 	switch method {
-	case "status", "printers", "jobs", "config.get", "jobs.cancel", "events":
+	case "status", "printers", "jobs", "config.get", "jobs.cancel", "events",
+		"config.import_legacy":
+		// config.import_legacy mutates, but the tray performing it is
+		// the original, unelevated user by design; the engine's
+		// one-shot pending gate is its authorization, and Authorize
+		// still requires an identified local client for it.
 		return false
 	default:
 		return true
@@ -199,6 +219,10 @@ func MethodAdmin(method string) bool {
 // platform cannot identify the client (Known=false), mutating calls are
 // refused: fail closed, never silently allow.
 func Authorize(method string, client ClientInfo) error {
+	if method == "config.import_legacy" && !client.Known {
+		return &Error{Code: "unauthorized",
+			Message: "the legacy settings import needs an identified local client"}
+	}
 	if !MethodAdmin(method) {
 		return nil
 	}

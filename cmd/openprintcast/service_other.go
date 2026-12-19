@@ -20,9 +20,12 @@ func newServiceController() serviceController { return unsupportedServiceControl
 func (unsupportedServiceController) Install(serviceSpec) error { return errServiceUnsupported }
 func (unsupportedServiceController) Repair(serviceSpec) error  { return errServiceUnsupported }
 func (unsupportedServiceController) Uninstall() error          { return errServiceUnsupported }
-func (unsupportedServiceController) Start() error              { return errServiceUnsupported }
-func (unsupportedServiceController) Stop() error               { return errServiceUnsupported }
-func (unsupportedServiceController) Run() error                { return errServiceUnsupported }
+func (unsupportedServiceController) PrepareDataDir() (dataDirPrep, error) {
+	return dataDirPrep{}, errServiceUnsupported
+}
+func (unsupportedServiceController) Start() error { return errServiceUnsupported }
+func (unsupportedServiceController) Stop() error  { return errServiceUnsupported }
+func (unsupportedServiceController) Run() error   { return errServiceUnsupported }
 
 func (unsupportedServiceController) Status() (serviceState, error) {
 	return serviceState{Installed: false, State: "unsupported"}, nil

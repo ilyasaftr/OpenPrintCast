@@ -93,8 +93,13 @@ Type: filesandordirs; Name: "{app}\.*.old-*"
 // The Windows service always owns sharing; the tray only manages it.
 // Setup therefore stops the service before replacing files (the service
 // runs the same executable, and its recovery actions would restart a
-// killed process), then reinstalls and starts it afterwards, which also
-// imports the installing user's legacy per-user config once. Uninstall
+// killed process), then reinstalls and starts it afterwards. The legacy per-user
+// config import is not done here: setup runs elevated, possibly with
+// another administrator's credentials and profile, so service repair
+// only marks the import pending and the tray (launched below as the
+// original user) performs it on first connect. Silent installs skip
+// that launch, so they import on the first tray launch instead.
+// Uninstall
 // removes the service first (see [UninstallRun]).
 
 function ServiceExists(): Boolean;

@@ -92,8 +92,17 @@ func installMyGoUpdate(ctx context.Context, includePrereleases bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if myGoUpdaterCanWrite() && !serviceInstalled() {
-		return runSignedUpdate(ctx, includePrereleases)
+	if myGoUpdaterCanWrite() {
+		installed, err := serviceInstalled()
+		if err != nil {
+			// Unknown is not absent: updating without knowing
+			// whether the service must stop first can replace
+			// files under a running service and skip its restart.
+			return err
+		}
+		if !installed {
+			return runSignedUpdate(ctx, includePrereleases)
+		}
 	}
 	// A service is installed: stopping and restarting it around the
 	// file replacement needs administrator rights even when the install
@@ -172,12 +181,16 @@ func installSignedMyGoUpdate(ctx context.Context, includePrereleases bool, updat
 	return installErr
 }
 
-// serviceInstalled reports whether the Windows service exists. Off
-// Windows, or when the SCM cannot be asked, it reports false and the
-// update takes the plain writable path.
-func serviceInstalled() bool {
+// serviceInstalled reports whether the Windows service exists. A
+// failed status query is an error, not absence: the caller must not
+// take the plain writable path on a guess. Off Windows the controller
+// reports not-installed without an error.
+func serviceInstalled() (bool, error) {
 	state, err := updateServiceController().Status()
-	return err == nil && state.Installed
+	if err != nil {
+		return false, fmt.Errorf("check whether the OpenPrintCast service is installed before updating: %w", err)
+	}
+	return state.Installed, nil
 }
 
 // stopServiceForUpdate stops the service when it is running and reports
@@ -185,7 +198,10 @@ func serviceInstalled() bool {
 func stopServiceForUpdate() (bool, error) {
 	controller := updateServiceController()
 	state, err := controller.Status()
-	if err != nil || !state.Installed || state.State == "stopped" {
+	if err != nil {
+		return false, fmt.Errorf("check the OpenPrintCast service state before updating: %w", err)
+	}
+	if !state.Installed || state.State == "stopped" {
 		return false, nil
 	}
 	if err := controller.Stop(); err != nil {

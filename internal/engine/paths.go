@@ -62,3 +62,19 @@ func PathsFor(serviceMode bool) Paths {
 	}
 	return UserDataPaths()
 }
+
+// ImportPendingFileName marks, inside the service data directory,
+// that the one-shot legacy per-user config import is still owed. The
+// elevated installer cannot read the original user's profile when UAC
+// used another administrator's credentials, so install/repair only
+// creates this marker (when no trusted service config exists) and the
+// tray — running as the original user — performs the import over IPC
+// on first connect. A silent install therefore imports on the first
+// tray launch, not during setup. The engine clears the marker when
+// the import lands or an administrator changes service settings.
+const ImportPendingFileName = "import-pending"
+
+// ImportPendingPath is the marker file for a data layout.
+func ImportPendingPath(paths Paths) string {
+	return filepath.Join(filepath.Dir(paths.Config), ImportPendingFileName)
+}

@@ -1,10 +1,12 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
+	"time"
 )
 
 // Windows service identity. The service runs as its virtual service
@@ -76,6 +78,13 @@ type serviceController interface {
 	// other process still holds a handle to it.
 	Repair(spec serviceSpec) error
 	Uninstall() error
+	// PrepareDataDir establishes the protected machine-wide data
+	// directory before install/repair and before any config import:
+	// it verifies the provenance of pre-existing files, locks the
+	// directory down, and quarantines files that cannot be trusted
+	// as service data (see dataDirPrep). Administrator rights are
+	// required, as for install itself.
+	PrepareDataDir() (dataDirPrep, error)
 	Start() error
 	Stop() error
 	Status() (serviceState, error)
@@ -84,42 +93,127 @@ type serviceController interface {
 	Run() error
 }
 
-// importUserConfigForService copies the legacy per-user config (and
-// job history) into the machine-wide service location when no service
-// copy exists yet, so installing the service keeps the user's printer
-// choices and finished-job history. It reports whether the config was
-// copied. Existing service files are never touched.
-func importUserConfigForService() (bool, error) {
-	imported, err := importConfigIfAbsent(userDataPaths().Config, serviceDataPaths().Config)
-	if err != nil {
-		return imported, err
-	}
-	if _, err := importConfigIfAbsent(userDataPaths().History, serviceDataPaths().History); err != nil {
-		return imported, err
-	}
-	return imported, nil
+// dataDirPrep is the outcome of preparing the machine-wide data
+// directory for install/repair.
+type dataDirPrep struct {
+	// ConfigPresent reports a trusted service config already exists,
+	// so no legacy import is owed. When false, the caller marks the
+	// one-shot legacy import pending for the tray (the original
+	// user's process) instead of importing from this possibly
+	// differently-elevated profile.
+	ConfigPresent bool
+	// Quarantined names pre-existing files moved aside because their
+	// provenance could not be trusted (see quarantinePlan).
+	Quarantined []string
 }
 
-// importConfigIfAbsent copies src to dst when dst does not exist and src
-// does, creating dst's directory.
-func importConfigIfAbsent(src, dst string) (bool, error) {
-	if _, err := os.Stat(dst); err == nil {
-		return false, nil
+// pathProvenance is what install can prove about a pre-existing path
+// in the machine-wide data directory before trusting its contents.
+// %ProgramData% lets any local user pre-create the directory and a
+// config inside it; existence alone proves nothing.
+type pathProvenance struct {
+	Exists bool
+	// Symlink is a link or junction: its target is outside the
+	// lockdown, so it is never trusted as service data.
+	Symlink bool
+	// OwnerTrusted: owned by SYSTEM, Administrators or a service
+	// account — principals a standard user cannot impersonate as
+	// file owner.
+	OwnerTrusted bool
+	// UntrustedWrite: the DACL grants write-ish access to a principal
+	// other than SYSTEM, Administrators, a service account or
+	// CREATOR OWNER (which resolves to the already-checked owner).
+	UntrustedWrite bool
+}
+
+// trusted reports whether the path's contents may be treated as
+// legitimate service data: it exists, is not a link, is owned by a
+// trusted principal, and no untrusted principal could rewrite it.
+// A legitimate leftover from a previous install (including after
+// uninstall, which keeps the data) satisfies this: the lockdown set
+// owner Administrators and a protected DACL, and files the service
+// rewrote are owned by its virtual account. A standard user's
+// pre-created directory or config does not: they own it, and they
+// cannot set the owner to Administrators.
+func (p pathProvenance) trusted() bool {
+	return p.Exists && !p.Symlink && p.OwnerTrusted && !p.UntrustedWrite
+}
+
+// quarantinePlan decides which pre-existing data files must be moved
+// aside before the service trusts the directory. If the directory
+// itself is untrusted, every file in it is suspect — whoever could
+// write the directory could replace even an admin-owned file — so
+// all existing files are quarantined. In a trusted directory, only
+// individually untrusted files are. Absent files need nothing.
+func quarantinePlan(dir pathProvenance, files map[string]pathProvenance) []string {
+	var names []string
+	for name, prov := range files {
+		if !prov.Exists {
+			continue
+		}
+		if (dir.Exists && !dir.trusted()) || !prov.trusted() {
+			names = append(names, name)
+		}
 	}
-	data, err := os.ReadFile(src)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
+	sort.Strings(names)
+	return names
+}
+
+// quarantineFiles renames each named file in dir to
+// "<name>.untrusted-<timestamp>" (with a counter on collision),
+// preserving it for inspection or manual recovery instead of deleting
+// what might be a legitimate-but-unprovable config. It runs after the
+// directory lockdown, so the quarantined files inherit the protected
+// DACL and the planter cannot read or restore them.
+func quarantineFiles(dir string, names []string, now time.Time) ([]string, error) {
+	stamp := now.Format("20060102-150405")
+	var done []string
+	for _, name := range names {
+		src := filepath.Join(dir, name)
+		dst := src + ".untrusted-" + stamp
+		for i := 2; ; i++ {
+			if _, err := os.Lstat(dst); os.IsNotExist(err) {
+				break
+			}
+			dst = fmt.Sprintf("%s.untrusted-%s-%d", src, stamp, i)
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return done, fmt.Errorf("quarantine untrusted %s: %w", src, err)
+		}
+		done = append(done, name)
 	}
-	if err != nil {
-		return false, fmt.Errorf("read user config: %w", err)
+	return done, nil
+}
+
+// trustedOwnerSID reports whether a SID string names a principal a
+// standard user cannot make the owner of a file they plant: SYSTEM
+// (S-1-5-18), built-in Administrators (S-1-5-32-544), or any NT
+// SERVICE virtual account (S-1-5-80-*; the service's own files are
+// owned by NT SERVICE\OpenPrintCast, and that SID stays recognisable
+// after uninstall deletes the registration).
+func trustedOwnerSID(sid string) bool {
+	return sid == "S-1-5-18" || sid == "S-1-5-32-544" ||
+		strings.HasPrefix(sid, "S-1-5-80-")
+}
+
+// writeAccessMask is the file-access bits that let a principal change
+// a file's contents, delete it, or rewrite its ACL: FILE_WRITE_DATA,
+// FILE_APPEND_DATA, FILE_DELETE_CHILD, FILE_WRITE_EA,
+// FILE_WRITE_ATTRIBUTES, DELETE, WRITE_DAC, WRITE_OWNER,
+// GENERIC_WRITE and GENERIC_ALL.
+const writeAccessMask = 0x0002 | 0x0004 | 0x0040 | 0x0010 | 0x0100 |
+	0x00010000 | 0x00040000 | 0x00080000 | 0x40000000 | 0x10000000
+
+// aceGrantsUntrustedWrite reports whether one allow ACE grants write
+// access to a principal outside the trusted set. CREATOR OWNER
+// (S-1-3-0) is not untrusted here: it resolves to the object's
+// owner, which trustedOwnerSID already judged, and ProgramData's
+// inherited DACL carries it on every legitimate pre-lockdown folder.
+func aceGrantsUntrustedWrite(sid string, mask uint32) bool {
+	if mask&writeAccessMask == 0 {
+		return false
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), configDirMode); err != nil {
-		return false, fmt.Errorf("create service data dir: %w", err)
-	}
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
-		return false, fmt.Errorf("write service config: %w", err)
-	}
-	return true, nil
+	return !trustedOwnerSID(sid) && sid != "S-1-3-0"
 }
 
 // servicePresence is what the SCM database holds for our service name.

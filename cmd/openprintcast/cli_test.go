@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,10 +27,13 @@ func (b descriptorBackend) QueryStatus(string) winspool.PrinterStatus {
 
 // fakeServiceController records service actions for CLI tests.
 type fakeServiceController struct {
-	state     serviceState
-	installed *serviceSpec
-	actions   []string
-	stopErr   error
+	state      serviceState
+	installed  *serviceSpec
+	actions    []string
+	stopErr    error
+	statusErr  error
+	prepare    dataDirPrep
+	prepareErr error
 }
 
 func (f *fakeServiceController) Install(spec serviceSpec) error {
@@ -66,7 +70,11 @@ func (f *fakeServiceController) Stop() error {
 }
 func (f *fakeServiceController) Run() error { f.actions = append(f.actions, "run"); return nil }
 func (f *fakeServiceController) Status() (serviceState, error) {
-	return f.state, nil
+	return f.state, f.statusErr
+}
+func (f *fakeServiceController) PrepareDataDir() (dataDirPrep, error) {
+	f.actions = append(f.actions, "prepare")
+	return f.prepare, f.prepareErr
 }
 
 // testCLIEnv builds a cliEnv over temp paths and fakes.
@@ -94,12 +102,11 @@ func testCLIEnv(t *testing.T) (cliEnv, *bytes.Buffer, *bytes.Buffer, *fakeServic
 			<-ctx.Done()
 			return nil
 		},
-		paths:        func(bool) dataPaths { return paths },
-		host:         func() string { return "TESTPC" },
-		importConfig: func() (bool, error) { return false, nil },
-		exePath:      func() (string, error) { return `C:\Program Files\OpenPrintCast\OpenPrintCast.exe`, nil },
-		spooler:      func() (string, error) { return "running", nil },
-		portFree:     func(int) bool { return true },
+		paths:    func(bool) dataPaths { return paths },
+		host:     func() string { return "TESTPC" },
+		exePath:  func() (string, error) { return `C:\Program Files\OpenPrintCast\OpenPrintCast.exe`, nil },
+		spooler:  func() (string, error) { return "running", nil },
+		portFree: func(int) bool { return true },
 	}
 	return env, out, errOut, service
 }
@@ -203,8 +210,17 @@ func TestCLIServiceInstall(t *testing.T) {
 	if !strings.Contains(spec.BinaryPath, "service run") {
 		t.Errorf("binary path %q must carry the service run subcommand", spec.BinaryPath)
 	}
-	if strings.Join(service.actions, ",") != "install,start" {
-		t.Errorf("actions = %v, want install,start", service.actions)
+	if strings.Join(service.actions, ",") != "prepare,install,start" {
+		t.Errorf("actions = %v, want prepare,install,start", service.actions)
+	}
+	// No trusted service config existed, so the legacy import is
+	// marked pending for the tray instead of importing this
+	// (possibly differently-elevated) profile.
+	if _, err := os.Stat(importPendingPath(env.paths(true))); err != nil {
+		t.Errorf("import-pending marker missing: %v", err)
+	}
+	if !strings.Contains(out.String(), "imported when you open the app") {
+		t.Errorf("install output should explain the pending import: %q", out.String())
 	}
 }
 
@@ -238,6 +254,55 @@ func TestCLIDoctor(t *testing.T) {
 	for _, c := range checks {
 		if !c.OK {
 			t.Errorf("check %s not ok: %s", c.Name, c.Detail)
+		}
+	}
+}
+
+func TestCLIPrintersIncludesPrintToFolderOffline(t *testing.T) {
+	env, out, _, _ := testCLIEnv(t)
+	dir := env.paths(true).LogDir
+	cfg := `{"folder_enabled":true,"folder_path":` + strconv.Quote(filepath.Join(dir, "prints")) + `}`
+	if err := os.WriteFile(env.paths(true).Config, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := runCLI([]string{"printers", "--json"}, env); code != exitOK {
+		t.Fatalf("printers code = %d", code)
+	}
+	var reports []printerReport
+	if err := json.Unmarshal(out.Bytes(), &reports); err != nil {
+		t.Fatalf("printers JSON: %v", err)
+	}
+	found := false
+	for _, r := range reports {
+		if r.WindowsName == core.FolderPrinterName && r.Enabled {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("Print to Folder missing from printers output: %+v", reports)
+	}
+}
+
+func TestCLIServeHeadlessUsesUserPathsWithoutServiceFlag(t *testing.T) {
+	for _, tc := range []struct {
+		args        []string
+		serviceMode bool
+	}{
+		{[]string{"serve", "--headless"}, false},
+		{[]string{"serve", "--headless", "--service"}, true},
+	} {
+		env, _, _, _ := testCLIEnv(t)
+		var gotMode *bool
+		env.paths = func(serviceMode bool) dataPaths {
+			gotMode = &serviceMode
+			return dataPaths{Config: "config.json", LogDir: ".", History: "jobs.jsonl"}
+		}
+		env.serve = func(ctx context.Context, p dataPaths, localOnly bool) error { return nil }
+		if _, code := runCLI(tc.args, env); code != exitOK {
+			t.Fatalf("%v: code = %d", tc.args, code)
+		}
+		if gotMode == nil || *gotMode != tc.serviceMode {
+			t.Errorf("%v: paths serviceMode = %v, want %v", tc.args, gotMode, tc.serviceMode)
 		}
 	}
 }

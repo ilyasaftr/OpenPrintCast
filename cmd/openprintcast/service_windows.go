@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/engine"
 
@@ -304,6 +305,119 @@ func (windowsServiceController) Repair(spec serviceSpec) error {
 	return grantServiceDataAccess()
 }
 
+// PrepareDataDir establishes the protected data directory before
+// install/repair trusts anything in it. Provenance is judged first,
+// while the pre-existing ACLs still describe who could have planted
+// the files; then the directory is locked down; then untrusted files
+// are quarantined inside the locked directory. Legitimate files from
+// a previous install (owner Administrators or the service account,
+// no untrusted write access) are preserved untouched, so repair and
+// reinstall keep the machine config. The service account grant is
+// included only when the account already resolves — on first install
+// it does not exist until the service is created, and Install/Repair
+// re-apply the full lockdown afterwards.
+func (windowsServiceController) PrepareDataDir() (dataDirPrep, error) {
+	dir := serviceDataDir()
+	paths := serviceDataPaths()
+	if err := enablePrivileges("SeTakeOwnershipPrivilege", "SeRestorePrivilege"); err != nil {
+		return dataDirPrep{}, fmt.Errorf("prepare %s: enable take-ownership privilege (administrator rights required): %w", dir, err)
+	}
+	dirProv, err := provenanceOf(dir)
+	if err != nil {
+		return dataDirPrep{}, err
+	}
+	if dirProv.Symlink {
+		return dataDirPrep{}, fmt.Errorf("prepare %s: the data directory is a link or junction; remove it and run setup again", dir)
+	}
+	filePaths := map[string]string{
+		filepath.Base(paths.Config):          paths.Config,
+		filepath.Base(paths.Config) + ".bak": paths.Config + ".bak",
+		filepath.Base(paths.History):         paths.History,
+	}
+	fileProv := make(map[string]pathProvenance, len(filePaths))
+	for name, path := range filePaths {
+		prov, err := provenanceOf(path)
+		if err != nil {
+			return dataDirPrep{}, err
+		}
+		fileProv[name] = prov
+	}
+	grants := serviceDataGrants()
+	if _, err := sidForAccount(serviceAccount); err != nil {
+		// First install: the virtual account does not exist yet.
+		grants = grants[:0:0]
+		for _, grant := range serviceDataGrants() {
+			if grant.Account != serviceAccount {
+				grants = append(grants, grant)
+			}
+		}
+	}
+	if err := lockDownServiceData(grants); err != nil {
+		return dataDirPrep{}, err
+	}
+	quarantined, err := quarantineFiles(dir, quarantinePlan(dirProv, fileProv), time.Now())
+	if err != nil {
+		return dataDirPrep{}, err
+	}
+	return dataDirPrep{
+		ConfigPresent: fileProv[filepath.Base(paths.Config)].trusted(),
+		Quarantined:   quarantined,
+	}, nil
+}
+
+// provenanceOf reads a path's owner and DACL without following links
+// and reduces them to the pure pathProvenance verdict inputs. A path
+// that does not exist is simply absent; a security descriptor that
+// cannot be read is an error, never a guess in the trusting
+// direction.
+func provenanceOf(path string) (pathProvenance, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return pathProvenance{}, nil
+	}
+	if err != nil {
+		return pathProvenance{}, fmt.Errorf("inspect %s: %w", path, err)
+	}
+	prov := pathProvenance{Exists: true, Symlink: info.Mode()&fs.ModeSymlink != 0}
+	if prov.Symlink {
+		return prov, nil
+	}
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return prov, fmt.Errorf("read security of %s (administrator rights required): %w", path, err)
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return prov, fmt.Errorf("read owner of %s: %w", path, err)
+	}
+	prov.OwnerTrusted = owner != nil && trustedOwnerSID(owner.String())
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return prov, fmt.Errorf("read DACL of %s: %w", path, err)
+	}
+	if dacl == nil {
+		// A null DACL grants everyone full access.
+		prov.UntrustedWrite = true
+		return prov, nil
+	}
+	for i := uint32(0); i < uint32(dacl.AceCount); i++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, i, &ace); err != nil {
+			return prov, fmt.Errorf("read DACL of %s: %w", path, err)
+		}
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
+			continue
+		}
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+		if aceGrantsUntrustedWrite(sid.String(), uint32(ace.Mask)) {
+			prov.UntrustedWrite = true
+			break
+		}
+	}
+	return prov, nil
+}
+
 // grantServiceDataAccess creates %ProgramData%\OpenPrintCast and locks
 // it down per serviceDataGrants: owned by Administrators, protected
 // DACL with no inherited entries. Without this, ProgramData's default
@@ -323,6 +437,14 @@ func (windowsServiceController) Repair(spec serviceSpec) error {
 // before its entries are read, and each subdirectory before its own,
 // so a locked-down subtree cannot hide its contents from the walk.
 func grantServiceDataAccess() error {
+	return lockDownServiceData(serviceDataGrants())
+}
+
+// lockDownServiceData applies the given grants to the data directory
+// and everything under it. PrepareDataDir uses it before the service
+// account exists (grants without that account); Install/Repair then
+// re-apply the full plan once the account can be resolved.
+func lockDownServiceData(grants []dataAccessGrant) error {
 	dir := serviceDataDir()
 	if err := os.MkdirAll(dir, configDirMode); err != nil {
 		return fmt.Errorf("create service data dir: %w", err)
@@ -334,7 +456,7 @@ func grantServiceDataAccess() error {
 	if err != nil {
 		return fmt.Errorf("lock down %s: resolve Administrators SID: %w", dir, err)
 	}
-	dacl, err := serviceDataDACL()
+	dacl, err := serviceDataDACL(grants)
 	if err != nil {
 		return fmt.Errorf("lock down %s: build DACL: %w", dir, err)
 	}
@@ -377,11 +499,11 @@ func lockDownPath(dir, path string, adminSID *windows.SID, dacl *windows.ACL) er
 // serviceDataDACL builds the lockdown DACL from serviceDataGrants,
 // every grant inheritable by subdirectories and files so anything the
 // service creates later lands inside the same policy.
-func serviceDataDACL() (*windows.ACL, error) {
+func serviceDataDACL(grants []dataAccessGrant) (*windows.ACL, error) {
 	var pinner runtime.Pinner
 	defer pinner.Unpin()
-	entries := make([]windows.EXPLICIT_ACCESS, 0, len(serviceDataGrants()))
-	for _, grant := range serviceDataGrants() {
+	entries := make([]windows.EXPLICIT_ACCESS, 0, len(grants))
+	for _, grant := range grants {
 		sid, err := sidForAccount(grant.Account)
 		if err != nil {
 			return nil, fmt.Errorf("resolve %s: %w", grant.Account, err)

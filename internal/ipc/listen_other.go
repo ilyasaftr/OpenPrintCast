@@ -38,19 +38,11 @@ func Listen() (net.Listener, error) {
 		listener.Close()
 		return nil, err
 	}
-	return &unixListener{Listener: listener, path: path}, nil
-}
-
-// unixListener removes the socket file on close.
-type unixListener struct {
-	net.Listener
-	path string
-}
-
-func (l *unixListener) Close() error {
-	err := l.Listener.Close()
-	_ = os.Remove(l.path)
-	return err
+	// No wrapper removing the path on close: net.UnixListener already
+	// unlinks the socket file it created, and a second os.Remove here
+	// races the next engine binding the same path — it can delete the
+	// new socket file after the new bind succeeds.
+	return listener, nil
 }
 
 // dialConn connects to the engine's unix socket.

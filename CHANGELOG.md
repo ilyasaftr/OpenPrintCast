@@ -39,9 +39,24 @@ ships without notes.
   Repairing over an existing service no longer fails locking down the
   machine-wide settings folder when its files are owned by the service
   account.
+- `serve --headless` debugging no longer writes printer discovery into
+  the machine-wide service settings unless `--service` is given, the
+  `printers` command now lists the Print to Folder destination, and an
+  update aborts instead of replacing files when the service state
+  cannot be determined. When the service state is unknown, the app
+  offers Repair instead of Install.
 
 ### Security
 
+- A config pre-created in the machine-wide settings folder by another
+  local user before first install is no longer trusted: setup verifies
+  who owns the existing files and who could rewrite them, moves
+  untrusted files aside, and only then starts the service. Settings
+  from a previous install are kept. The one-time import of your
+  existing per-user settings now happens from the app running as you,
+  so it still finds your settings when setup was approved with another
+  administrator's credentials; silent installs import on the first app
+  launch.
 - Updated dependencies, including golang.org/x/net v0.64.0 and Go 1.27.5,
   fixing the vulnerabilities reported by govulncheck.
 

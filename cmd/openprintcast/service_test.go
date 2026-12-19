@@ -4,38 +4,91 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
-func TestImportConfigIfAbsent(t *testing.T) {
+func TestQuarantinePlan(t *testing.T) {
+	trusted := pathProvenance{Exists: true, OwnerTrusted: true}
+	planted := pathProvenance{Exists: true} // owned by a standard user
+	absent := pathProvenance{}
+	files := map[string]pathProvenance{
+		"config.json":     trusted,
+		"config.json.bak": planted,
+		"jobs.jsonl":      absent,
+	}
+	// Trusted directory: only the individually untrusted file goes.
+	if got := quarantinePlan(trusted, files); len(got) != 1 || got[0] != "config.json.bak" {
+		t.Errorf("trusted dir plan = %v, want [config.json.bak]", got)
+	}
+	// Untrusted directory: everything existing is suspect, even a
+	// file that looks trusted on its own.
+	if got := quarantinePlan(planted, files); len(got) != 2 {
+		t.Errorf("untrusted dir plan = %v, want both existing files", got)
+	}
+	// Fresh install: nothing exists, nothing to quarantine.
+	if got := quarantinePlan(absent, map[string]pathProvenance{"config.json": absent}); len(got) != 0 {
+		t.Errorf("fresh plan = %v, want empty", got)
+	}
+	// A symlink is never trusted, whatever its owner claims.
+	link := pathProvenance{Exists: true, Symlink: true, OwnerTrusted: true}
+	if link.trusted() {
+		t.Error("symlink must not be trusted")
+	}
+	// Untrusted write access defeats a trusted owner.
+	writable := pathProvenance{Exists: true, OwnerTrusted: true, UntrustedWrite: true}
+	if writable.trusted() {
+		t.Error("untrusted-writable file must not be trusted")
+	}
+}
+
+func TestTrustedOwnerSIDAndACEWrite(t *testing.T) {
+	for sid, want := range map[string]bool{
+		"S-1-5-18":            true,  // SYSTEM
+		"S-1-5-32-544":        true,  // Administrators
+		"S-1-5-80-1234567":    true,  // NT SERVICE\OpenPrintCast
+		"S-1-5-32-545":        false, // Users
+		"S-1-5-21-1-2-3-1001": false, // a standard user
+		"S-1-1-0":             false, // Everyone
+	} {
+		if got := trustedOwnerSID(sid); got != want {
+			t.Errorf("trustedOwnerSID(%q) = %v, want %v", sid, got, want)
+		}
+	}
+	const (
+		genericAll  = 0x10000000
+		genericRead = 0x80000000
+		fileWrite   = 0x0002
+	)
+	if !aceGrantsUntrustedWrite("S-1-5-32-545", fileWrite) {
+		t.Error("Users write must be untrusted")
+	}
+	if aceGrantsUntrustedWrite("S-1-5-32-545", genericRead) {
+		t.Error("Users read (the lockdown grant) must be fine")
+	}
+	if aceGrantsUntrustedWrite("S-1-5-32-544", genericAll) {
+		t.Error("Administrators full must be fine")
+	}
+	if aceGrantsUntrustedWrite("S-1-3-0", genericAll) {
+		t.Error("CREATOR OWNER resolves to the checked owner")
+	}
+}
+
+func TestQuarantineFiles(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "user", configFileName)
-	dst := filepath.Join(dir, "service", configFileName)
-	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"folder_path":"C:\\evil"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(src, []byte(`{"keep_job_history":true}`), 0o600); err != nil {
-		t.Fatal(err)
+	done, err := quarantineFiles(dir, []string{"config.json"}, time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	if err != nil || len(done) != 1 {
+		t.Fatalf("quarantine = %v, %v", done, err)
 	}
-	imported, err := importConfigIfAbsent(src, dst)
-	if err != nil || !imported {
-		t.Fatalf("import = %v, %v; want true, nil", imported, err)
+	if _, err := os.Stat(filepath.Join(dir, "config.json")); !os.IsNotExist(err) {
+		t.Error("quarantined config still at its authoritative path")
 	}
-	// Second import must not overwrite the service config.
-	if err := os.WriteFile(dst, []byte(`{"changed":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	imported, err = importConfigIfAbsent(src, dst)
-	if err != nil || imported {
-		t.Fatalf("second import = %v, %v; want false, nil", imported, err)
-	}
-	data, _ := os.ReadFile(dst)
-	if string(data) != `{"changed":true}` {
-		t.Errorf("service config overwritten: %s", data)
-	}
-	// Missing source is a quiet no-op (first run, nothing to import).
-	imported, err = importConfigIfAbsent(filepath.Join(dir, "nope.json"), filepath.Join(dir, "x", configFileName))
-	if err != nil || imported {
-		t.Errorf("missing source import = %v, %v; want false, nil", imported, err)
+	moved := filepath.Join(dir, "config.json.untrusted-20261219-120000")
+	data, err := os.ReadFile(moved)
+	if err != nil || len(data) == 0 {
+		t.Errorf("quarantined file not preserved: %v", err)
 	}
 }
 

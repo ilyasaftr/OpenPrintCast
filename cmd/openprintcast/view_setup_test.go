@@ -43,6 +43,8 @@ func TestSetupActionFollowsServiceState(t *testing.T) {
 		{serviceState{Installed: false, State: "not-installed"}, "install", installServiceLabel},
 		{serviceState{Installed: true, State: "stopped"}, "start", startServiceLabel},
 		{serviceState{Installed: true, Running: true, State: "running"}, "repair", repairServiceLabel},
+		// Unknown must not offer install: the service may exist.
+		{serviceState{State: "unknown"}, "repair", repairServiceLabel},
 	} {
 		app := disconnectedApp(t, tc.state)
 		if got := app.setupAction(); got != tc.want {

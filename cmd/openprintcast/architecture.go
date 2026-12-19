@@ -19,6 +19,7 @@ type (
 	dataPaths         = engine.Paths
 	historyRecorder   = engine.HistoryRecorder
 	jobHistory        = engine.History
+	legacyImport      = ipc.LegacyImport
 	localOnlyBackend  = engine.LocalOnlyBackend
 )
 
@@ -57,4 +58,5 @@ var (
 	serviceDataPaths              = engine.ServiceDataPaths
 	serviceDataDir                = engine.ServiceDataDir
 	dataPathsFor                  = engine.PathsFor
+	importPendingPath             = engine.ImportPendingPath
 )
