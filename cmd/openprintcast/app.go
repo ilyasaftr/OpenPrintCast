@@ -72,9 +72,13 @@ type bridgeApp struct {
 	serviceConfigPath string
 	serviceLogDir     string
 	// service is the SCM state behind the setup banner when the engine
-	// is unreachable; setupBusy guards the elevated setup action.
-	service   serviceState
-	setupBusy bool
+	// is unreachable; setupBusy guards the elevated setup action on
+	// the UI thread. setupActive is its poll-loop-visible twin: while
+	// elevated setup runs, the poll must not restart the standalone
+	// fallback or probe for the service (see refreshFromService).
+	service     serviceState
+	setupBusy   bool
+	setupActive atomic.Bool
 	// importAttempted guards the one-shot legacy settings import so
 	// snapshot polls do not repeat it (see maybeImportLegacy).
 	importAttempted atomic.Bool

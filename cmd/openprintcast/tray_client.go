@@ -379,6 +379,16 @@ func (a *bridgeApp) refreshFromService(ctx context.Context) {
 		return
 	}
 	defer a.refreshMu.Unlock()
+	if a.setupActive.Load() {
+		// Elevated setup is installing/starting the service (the
+		// administrator prompt may not even be answered yet) and the
+		// fallback was stopped to release port 631 for it. Polling
+		// now would restart the fallback and steal the port back, so
+		// the service would fail to bind with "port already in use".
+		// startServiceSetup's completion reconciles: it reconnects
+		// on success and restarts the fallback on failure.
+		return
+	}
 	if a.fallbackActive() {
 		a.refreshFallback(ctx)
 		return
@@ -437,9 +447,7 @@ func (a *bridgeApp) refreshFallback(ctx context.Context) {
 	stamp := a.nextRefreshStamp()
 	if fresh, client, ok := probeIPC(500 * time.Millisecond); ok {
 		componentLogger(componentApp).Info("service appeared; handing over from standalone fallback", "mode", fresh.Mode)
-		fb := a.fallback.Load()
-		a.fallback.Store(nil)
-		fb.stop()
+		a.stopFallback()
 		a.client.replace(client)
 		a.client.mode = fresh.Mode
 		a.refreshServiceState()
@@ -616,14 +624,20 @@ func (a *bridgeApp) refreshServiceState() {
 }
 
 // startServiceSetup runs the setup action elevated, off the UI thread,
-// and reports the outcome as a toast. The poll loop connects the tray
-// once the service answers.
+// and reports the outcome as a toast. When the standalone fallback is
+// sharing, it stops first (releasing port 631) and only then does the
+// elevated setup install/start the service, so the service binds the
+// port cleanly instead of failing with "port already in use" against
+// this app. On failure or a cancelled prompt the fallback starts
+// again; on success a refresh connects the tray to the service.
 func (a *bridgeApp) startServiceSetup() {
 	if a.setupBusy {
 		return
 	}
 	a.setupBusy = true
+	a.setupActive.Store(true)
 	action := a.setupAction()
+	hadFallback := a.fallbackActive()
 	run := a.runSetup
 	if run == nil {
 		run = runElevatedServiceSetup
@@ -633,14 +647,29 @@ func (a *bridgeApp) startServiceSetup() {
 		runner = runOffUIThread
 	}
 	var err error
-	runner(func() { err = run(action) }, func() {
+	runner(func() {
+		if hadFallback {
+			a.stopFallback()
+			// The tray must not keep pointing at the stopped local
+			// engine: disconnected until the service answers (or
+			// the fallback restarts after a failed setup).
+			a.client.replace(nil)
+		}
+		err = run(action)
+	}, func() {
 		a.setupBusy = false
+		a.setupActive.Store(false)
 		if err != nil {
 			componentLogger(componentApp).Warn("service setup failed", "action", action, "err", err)
 			if errors.Is(err, winfw.ErrCancelled) {
 				a.notices.PostError(localize(a.currentLocale(), "The administrator prompt was cancelled."))
 			} else {
 				a.notices.PostError(localize(a.currentLocale(), "Couldn't set up the OpenPrintCast service."))
+			}
+			if hadFallback && !a.fallbackActive() {
+				// Standalone sharing resumes; the banner offers
+				// the service again.
+				a.startFallback()
 			}
 		} else {
 			a.requestServiceRefresh()

@@ -36,6 +36,27 @@ func TestFirstCheckRunsAboutThreeSecondsAfterTheServerReports(t *testing.T) {
 	}
 }
 
+func TestCheckAfterFailedListenReportWaitsOutTheGrace(t *testing.T) {
+	rig := newNetRig(t, publicVerdict)
+	tt := ui.NewTester(rig.app.view, 860, 620)
+	tt.Advance(time.Minute)
+	// The handover transient: the service tried to bind while the
+	// fallback still held port 631.
+	rig.app.serviceListen = ipc.ListenStatus{Attempted: true, Err: "the port is already in use by another program"}
+	rig.app.onServerListenChanged()
+	tt.Frame()
+	tt.Advance(netCheckStartDelay)
+	tt.Frame()
+	if rig.checker.calls != 0 {
+		t.Fatal("the check ran at the normal delay despite the failure grace")
+	}
+	tt.Advance(netCheckFailureGrace - netCheckStartDelay)
+	tt.Frame()
+	if rig.checker.calls != 1 {
+		t.Fatalf("calls = %d, want one check after the grace", rig.checker.calls)
+	}
+}
+
 func TestScanAgainChecksTheNetworkToo(t *testing.T) {
 	rig := newNetRig(t, noRuleVerdict)
 	scanner, held := &fakeScanner{printers: listed(epson, pdf)}, &heldScan{}

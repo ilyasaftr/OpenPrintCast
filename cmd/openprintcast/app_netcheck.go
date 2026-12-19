@@ -118,9 +118,18 @@ func (a *bridgeApp) serviceReachListen() reach.Listen {
 }
 
 // onServerListenChanged runs on the UI thread when the server started
-// listening or failed to; the check follows shortly.
+// listening or failed to; the check follows shortly. A failed listen
+// gets the longer grace (see netCheckFailureGrace): during handover
+// the service's first bind can fail against the fallback still holding
+// port 631 and succeed on its retry seconds later, and that transient
+// must not flash a "port already in use" banner. The success report
+// that follows supersedes the grace with the normal delay.
 func (a *bridgeApp) onServerListenChanged() {
-	a.network().state.NoteServerEvent()
+	if s := a.serviceListen; s.Attempted && !s.Listening {
+		a.network().state.NoteListenFailed()
+	} else {
+		a.network().state.NoteServerEvent()
+	}
 	a.invalidateWindow()
 }
 

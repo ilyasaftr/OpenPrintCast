@@ -22,11 +22,18 @@ import (
 //     per-user printer connections are shared like before. The
 //     fallback engine serves no IPC pipe, so it never squats the
 //     service pipe name.
-//   - Service appears later (installed/started from the banner or
-//     elsewhere): the poll loop hands over — stop the fallback,
-//     releasing port 631, then connect as a client. The service's
-//     IPP server retries on its backoff and takes the port; there is
-//     a brief sharing gap during handover.
+//   - Service is enabled from the banner: the fallback stops first,
+//     releasing port 631, and only then does the elevated setup
+//     install/start the service, so the service binds the port
+//     cleanly instead of failing with "port already in use" against
+//     this app and retrying while the tray reports a conflict. If
+//     setup fails or the administrator prompt is cancelled, the
+//     fallback starts again and standalone sharing resumes.
+//   - Service appears later (started elsewhere, e.g. services.msc
+//     or the installer): the poll loop hands over — stop the
+//     fallback, releasing port 631, then connect as a client. The
+//     service's IPP server retries on a short backoff and takes the
+//     port; there is a brief sharing gap during handover.
 //   - Service dies mid-session: the next failed refresh starts the
 //     fallback again, and handover repeats when it returns.
 //   - Fallback itself fails to start: disconnected setup state, as
@@ -139,6 +146,21 @@ func startFallbackEngine(logs logControl) (*fallbackEngine, ipcStatus) {
 
 // fallbackActive reports whether the tray is sharing standalone.
 func (a *bridgeApp) fallbackActive() bool { return a.fallback.Load() != nil }
+
+// stopFallback stops the standalone engine, releasing port 631, and
+// reports whether one was running. The caller owns what replaces it:
+// handover connects to the service, tray-initiated setup runs the
+// elevated install/start next, and a failed setup starts the
+// fallback again. Safe off the UI thread; stop waits for the engine
+// to release the port.
+func (a *bridgeApp) stopFallback() bool {
+	fb := a.fallback.Swap(nil)
+	if fb == nil {
+		return false
+	}
+	fb.stop()
+	return true
+}
 
 // startFallback switches the tray to standalone sharing. UI-thread
 // or startup only; the poll loop hands over through

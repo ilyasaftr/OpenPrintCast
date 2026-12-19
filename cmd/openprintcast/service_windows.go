@@ -40,8 +40,16 @@ const (
 	svcStart  = windows.SERVICE_QUERY_STATUS | windows.SERVICE_START
 	svcStop   = windows.SERVICE_QUERY_STATUS | windows.SERVICE_STOP
 	svcDelete = windows.SERVICE_QUERY_STATUS | windows.SERVICE_STOP | windows.DELETE
-	svcRepair = windows.SERVICE_QUERY_STATUS | windows.SERVICE_STOP |
-		windows.SERVICE_QUERY_CONFIG | windows.SERVICE_CHANGE_CONFIG
+	// svcRepair also needs SERVICE_START: ChangeServiceConfig2 with
+	// SERVICE_CONFIG_FAILURE_ACTIONS requires it on the handle when a
+	// recovery action is SC_ACTION_RESTART (all of ours are), even
+	// though the caller is an administrator and ChangeServiceConfig
+	// just succeeded on the same handle. Without it, repair of an
+	// existing service failed at "set recovery actions: Access is
+	// denied" and setup aborted with the service left stopped.
+	svcRepair = windows.SERVICE_QUERY_STATUS | windows.SERVICE_START |
+		windows.SERVICE_STOP | windows.SERVICE_QUERY_CONFIG |
+		windows.SERVICE_CHANGE_CONFIG
 )
 
 // connectSCM opens the SCM with exactly the given access.

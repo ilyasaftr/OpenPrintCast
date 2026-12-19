@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -49,12 +50,16 @@ func testFallbackEngine(t *testing.T) *fallbackEngine {
 		Mode:  standaloneMode,
 		NoIPC: true,
 	})
-	// Not Run: tests must not bind port 631. done closes on cleanup
-	// so fb.stop still exercises its wait.
+	// Not Run: tests must not bind port 631. done closes when the
+	// context is cancelled, like a real engine Run returning, so
+	// fb.stop exercises its wait and returns.
 	ctx, cancel := context.WithCancel(context.Background())
-	_ = ctx
 	fb := &fallbackEngine{engine: eng, cancel: cancel, done: make(chan struct{})}
-	t.Cleanup(func() { close(fb.done); fb.stop() })
+	go func() {
+		<-ctx.Done()
+		close(fb.done)
+	}()
+	t.Cleanup(fb.stop)
 	return fb
 }
 
@@ -99,5 +104,50 @@ func TestStandaloneBannerOffersService(t *testing.T) {
 	}
 	if got := app.trayModel().setupLabel; got != installServiceLabel {
 		t.Fatalf("tray setup label = %q", got)
+	}
+}
+
+// TestSetupStopsFallbackBeforeServiceStarts pins the handover sync:
+// enabling the service from the banner must stop the standalone
+// fallback (releasing port 631) before the elevated setup starts the
+// service, or the service fails to bind with "port already in use"
+// against this app. When setup fails, standalone sharing resumes.
+func TestSetupStopsFallbackBeforeServiceStarts(t *testing.T) {
+	app := disconnectedApp(t, serviceState{Installed: true, State: "stopped"})
+	// Each startFallback call gets a fresh engine: the first is
+	// stopped for setup, the second is the restart after failure.
+	starts := 0
+	app.startFallbackFn = func() (*fallbackEngine, ipcStatus) {
+		starts++
+		fb := testFallbackEngine(t)
+		return fb, fb.engine.StatusSnapshot()
+	}
+	if !app.startFallback() || !app.fallbackActive() {
+		t.Fatal("fallback did not start")
+	}
+	fallbackDuringSetup := true
+	app.runSetup = func(action string) error {
+		if action != "start" {
+			t.Errorf("setup action = %q, want start", action)
+		}
+		fallbackDuringSetup = app.fallbackActive()
+		if app.clientConnected() {
+			t.Error("tray still connected to the stopped fallback during setup")
+		}
+		return errors.New("boom")
+	}
+	app.setupRunner = func(work, done func()) { work(); done() }
+	app.startServiceSetup()
+	if fallbackDuringSetup {
+		t.Fatal("fallback was still holding port 631 while setup ran")
+	}
+	if !app.fallbackActive() || !app.clientConnected() {
+		t.Fatal("fallback did not restart after failed setup")
+	}
+	if starts != 2 {
+		t.Fatalf("fallback started %d times, want initial + restart", starts)
+	}
+	if app.setupBusy || app.setupActive.Load() {
+		t.Fatal("setup state not cleared after failure")
 	}
 }
