@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -153,10 +154,14 @@ type bridgeApp struct {
 	// show).
 	raiseWindow func()
 
-	// client is the tray's link to the engine that owns sharing. It is
-	// always set in production; when the service is unreachable it
-	// reports disconnected and the setup banner offers to fix that.
+	// client is the tray's link to the engine that owns sharing: the
+	// service over IPC, or the in-process standalone fallback when
+	// the service does not answer. It is always set in production.
 	client *trayClient
+	// fallback is the running standalone engine, nil in service
+	// mode. startFallbackFn replaces it in tests.
+	fallback        atomic.Pointer[fallbackEngine]
+	startFallbackFn func() (*fallbackEngine, ipcStatus)
 
 	win      *mygo.Window
 	tray     *mygo.Tray
@@ -165,18 +170,28 @@ type bridgeApp struct {
 	cancel   context.CancelFunc
 }
 
-// newBridgeApp builds the tray model. The tray never shares printers
-// itself: it connects to the engine that owns sharing (the Windows
-// service, or a headless debug process) and renders its snapshots. When
-// no engine answers it still opens, in the setup state, so the user can
-// install or start the service from the banner; it keeps polling and
-// connects on its own once the service is up.
+// newBridgeApp builds the tray model. It probes the service first
+// (bounded retry, so a delayed-auto-start service at boot wins); if
+// the service answers, the tray is its client. If not, the tray
+// starts the standalone fallback engine in-process and shares like
+// the pre-service app, with the setup banner offering to install or
+// start the service and the poll loop handing over when it appears.
+// Only if the fallback itself cannot start does the tray open
+// disconnected in the setup state.
 func newBridgeApp(logs logControl) *bridgeApp {
 	store := newFileConfigStore()
 	local := store.Load()
-	if status, client, ok := probeIPC(400 * time.Millisecond); ok {
+	if status, client, ok := probeWithRetry(
+		func() (ipcStatus, *ipcClient, bool) { return probeIPC(400 * time.Millisecond) },
+		probeAttempts,
+		func() { time.Sleep(400 * time.Millisecond) },
+	); ok {
 		return newClientBridgeApp(logs, store, local, status, client)
 	}
-	componentLogger(componentApp).Warn("service unreachable; tray opens in setup state")
-	return newClientBridgeApp(logs, store, local, ipcStatus{}, nil)
+	componentLogger(componentApp).Warn("service unreachable; starting standalone fallback")
+	app := newClientBridgeApp(logs, store, local, ipcStatus{}, nil)
+	if !app.startFallback() {
+		componentLogger(componentApp).Warn("standalone fallback unavailable; tray opens in setup state")
+	}
+	return app
 }

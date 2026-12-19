@@ -262,5 +262,6 @@
   "repair_service": "سروس ٹھیک کریں",
   "couldnt_set_up_service": "OpenPrintCast سروس سیٹ اپ نہیں ہو سکی۔",
   "admin_prompt_cancelled": "ایڈمنسٹریٹر پرامپٹ منسوخ کر دیا گیا۔",
-  "service_disconnected": "سروس منقطع ہو گئی"
+  "service_disconnected": "سروس منقطع ہو گئی",
+  "standalone_sharing": "اس ایپ سے اشتراک ہو رہا ہے۔ کسی کے سائن ان کرنے سے پہلے پرنٹرز کا اشتراک کرنے کے لیے سروس انسٹال کریں۔"
 }

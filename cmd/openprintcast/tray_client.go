@@ -17,10 +17,11 @@ import (
 )
 
 // The tray is a client of the engine that owns sharing — the Windows
-// service, or a headless debug process. It never binds the IPP port or
-// serves IPC, so tray and service work together: the service prints
-// before sign-in, the tray is its window. When no engine answers, the
-// tray shows its setup state and keeps polling to connect.
+// service over IPC when it answers, otherwise its own in-process
+// standalone fallback (see fallback.go). In service mode it never
+// binds the IPP port or serves IPC, so tray and service work
+// together: the service prints before sign-in, the tray is its
+// window.
 // ipcCaller is the tray's link to the engine; *ipc.Client is the
 // production one, tests inject a fake engine.
 type ipcCaller interface {
@@ -66,7 +67,7 @@ func (a *bridgeApp) clientConnected() bool {
 // come from the local config; everything about sharing comes from the
 // service and every change goes back over IPC.
 func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig,
-	status ipcStatus, client *ipcClient) *bridgeApp {
+	status ipcStatus, client ipcCaller) *bridgeApp {
 	cfg := status.Config
 	if client == nil {
 		// Setup state: no snapshot yet, so show the last local config
@@ -133,8 +134,8 @@ func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig
 		app.applyServiceSnapshot(status)
 	} else {
 		app.publishPrinters()
-		app.service = app.queryServiceState()
 	}
+	app.service = app.queryServiceState()
 	componentLogger(componentApp).Info("tray ready",
 		"connected", client != nil, "mode", status.Mode, "printers", app.sharedPrinterCount())
 	return app
@@ -212,9 +213,8 @@ func (a *bridgeApp) applyServiceSnapshot(status ipcStatus) {
 
 // clientLoop keeps the tray in sync with the engine: an events
 // subscription for instant failure notifications, a periodic status
-// refresh for live jobs, and reconnect polling when the service stops.
-// It never starts a competing server: a dead service shows as
-// disconnected until it comes back.
+// refresh for live jobs, reconnect polling when the service stops,
+// standalone fallback while it is gone, and handover when it returns.
 func (a *bridgeApp) clientLoop(ctx context.Context) {
 	go a.clientEventLoop(ctx)
 	ticker := time.NewTicker(5 * time.Second)
@@ -239,6 +239,10 @@ func (a *bridgeApp) requestServiceRefresh() {
 }
 
 func (a *bridgeApp) refreshFromService(ctx context.Context) {
+	if a.fallbackActive() {
+		a.refreshFallback(ctx)
+		return
+	}
 	var status ipcStatus
 	if err := a.client.Call("status", nil, &status); err != nil {
 		a.refreshServiceState()
@@ -249,17 +253,71 @@ func (a *bridgeApp) refreshFromService(ctx context.Context) {
 		// Try to reconnect with a fresh connection.
 		if fresh, client, ok := probeIPC(500 * time.Millisecond); ok {
 			a.client.replace(client)
+			a.client.mode = fresh.Mode
 			componentLogger(componentApp).Info("reconnected to engine", "mode", fresh.Mode)
 			mygo.RunOnMain(func() { a.applyServiceSnapshot(fresh) })
+			return
 		}
+		// The service is gone: keep sharing standalone instead of
+		// sitting disconnected. Handover repeats when it returns.
+		mygo.RunOnMain(func() {
+			if !a.fallbackActive() && a.startFallback() {
+				a.service = a.queryServiceState()
+				a.syncTray()
+				a.invalidateWindow()
+			}
+		})
 		return
 	}
 	a.client.connected.Store(true)
 	mygo.RunOnMain(func() { a.applyServiceSnapshot(status) })
 }
 
+// refreshFallback keeps the tray in sync with its standalone engine
+// and watches for the real service appearing. When it answers, the
+// fallback stops (releasing port 631; the service's IPP server
+// retries and takes it) and the tray becomes its client.
+func (a *bridgeApp) refreshFallback(ctx context.Context) {
+	if fresh, client, ok := probeIPC(500 * time.Millisecond); ok {
+		componentLogger(componentApp).Info("service appeared; handing over from standalone fallback", "mode", fresh.Mode)
+		fb := a.fallback.Load()
+		a.fallback.Store(nil)
+		fb.stop()
+		a.client.replace(client)
+		a.client.mode = fresh.Mode
+		a.refreshServiceState()
+		mygo.RunOnMain(func() { a.applyServiceSnapshot(fresh) })
+		return
+	}
+	a.refreshServiceState()
+	var status ipcStatus
+	if err := a.client.Call("status", nil, &status); err != nil {
+		componentLogger(componentApp).Warn("standalone fallback status failed", "err", err)
+		return
+	}
+	mygo.RunOnMain(func() { a.applyServiceSnapshot(status) })
+}
+
 func (a *bridgeApp) clientEventLoop(ctx context.Context) {
 	for ctx.Err() == nil {
+		if fb := a.fallback.Load(); fb != nil {
+			// Standalone: subscribe in-process, no pipe involved.
+			events, unsubscribe := fb.engine.SubscribeEvents()
+		eventsLoop:
+			for {
+				select {
+				case <-ctx.Done():
+					unsubscribe()
+					return
+				case <-fb.done:
+					break eventsLoop
+				case event := <-events:
+					a.onServiceEvent(event)
+				}
+			}
+			unsubscribe()
+			continue
+		}
 		err := subscribeIPCEvents(ctx, func(event ipcEvent) {
 			a.onServiceEvent(event)
 		})

@@ -262,5 +262,6 @@
   "repair_service": "Hizmeti Onar",
   "couldnt_set_up_service": "OpenPrintCast hizmeti kurulamadı.",
   "admin_prompt_cancelled": "Yönetici istemi iptal edildi.",
-  "service_disconnected": "Hizmet bağlantısı kesildi"
+  "service_disconnected": "Hizmet bağlantısı kesildi",
+  "standalone_sharing": "Bu uygulamadan paylaşılıyor. Kimse oturum açmadan önce yazıcıları paylaşmak için hizmeti kurun."
 }

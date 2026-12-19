@@ -262,5 +262,6 @@
   "repair_service": "सेवा ठीक करें",
   "couldnt_set_up_service": "OpenPrintCast सेवा सेट अप नहीं हो सकी।",
   "admin_prompt_cancelled": "प्रशासक प्रॉम्प्ट रद्द कर दिया गया।",
-  "service_disconnected": "सेवा डिस्कनेक्ट हो गई"
+  "service_disconnected": "सेवा डिस्कनेक्ट हो गई",
+  "standalone_sharing": "इस ऐप से साझा किया जा रहा है। किसी के साइन इन करने से पहले प्रिंटर साझा करने के लिए सेवा इंस्टॉल करें।"
 }

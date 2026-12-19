@@ -262,5 +262,6 @@
   "repair_service": "Dienst reparieren",
   "couldnt_set_up_service": "Der OpenPrintCast-Dienst konnte nicht eingerichtet werden.",
   "admin_prompt_cancelled": "Die Administratorabfrage wurde abgebrochen.",
-  "service_disconnected": "Dienst getrennt"
+  "service_disconnected": "Dienst getrennt",
+  "standalone_sharing": "Freigabe über diese App. Installieren Sie den Dienst, um Drucker schon vor der Anmeldung freizugeben."
 }

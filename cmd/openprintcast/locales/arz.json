@@ -262,5 +262,6 @@
   "repair_service": "صلّح الخدمة",
   "couldnt_set_up_service": "مقدرناش نجهّز خدمة OpenPrintCast.",
   "admin_prompt_cancelled": "تم إلغاء طلب المسؤول.",
-  "service_disconnected": "الخدمة مش متصلة"
+  "service_disconnected": "الخدمة مش متصلة",
+  "standalone_sharing": "المشاركة شغالة من التطبيق ده. ثبّت الخدمة عشان تشارك الطابعات قبل ما حد يسجل دخول."
 }

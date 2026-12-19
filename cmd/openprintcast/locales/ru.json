@@ -262,5 +262,6 @@
   "repair_service": "Восстановить службу",
   "couldnt_set_up_service": "Не удалось настроить службу OpenPrintCast.",
   "admin_prompt_cancelled": "Запрос прав администратора был отменён.",
-  "service_disconnected": "Служба отключена"
+  "service_disconnected": "Служба отключена",
+  "standalone_sharing": "Общий доступ из этого приложения. Установите службу, чтобы принтеры были доступны до входа в систему."
 }

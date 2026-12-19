@@ -262,5 +262,6 @@
   "repair_service": "Sửa chữa dịch vụ",
   "couldnt_set_up_service": "Không thể thiết lập dịch vụ OpenPrintCast.",
   "admin_prompt_cancelled": "Lời nhắc quản trị viên đã bị hủy.",
-  "service_disconnected": "Dịch vụ đã ngắt kết nối"
+  "service_disconnected": "Dịch vụ đã ngắt kết nối",
+  "standalone_sharing": "Đang chia sẻ từ ứng dụng này. Cài đặt dịch vụ để chia sẻ máy in trước khi bất kỳ ai đăng nhập."
 }

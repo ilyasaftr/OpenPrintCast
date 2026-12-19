@@ -262,5 +262,6 @@
   "repair_service": "পরিষেবা মেরামত করুন",
   "couldnt_set_up_service": "OpenPrintCast পরিষেবা সেট আপ করা যায়নি।",
   "admin_prompt_cancelled": "প্রশাসকের প্রম্পট বাতিল করা হয়েছে।",
-  "service_disconnected": "পরিষেবা সংযোগ বিচ্ছিন্ন"
+  "service_disconnected": "পরিষেবা সংযোগ বিচ্ছিন্ন",
+  "standalone_sharing": "এই অ্যাপ থেকে শেয়ার করা হচ্ছে। কেউ সাইন ইন করার আগেই প্রিন্টার শেয়ার করতে সার্ভিসটি ইনস্টল করুন।"
 }

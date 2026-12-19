@@ -20,12 +20,22 @@ ships without notes.
   rights, while viewing status and cancelling jobs does not. The
   installer installs and starts the service, and uninstalling removes
   it. Per-user printer connections are not shared in service mode; use
-  local USB or TCP/IP queues.
+  local USB or TCP/IP queues. If the service is not installed or not
+  running, the app shares printers itself like before (standalone
+  fallback, per-user settings, no administrator rights needed) and
+  offers to install or start the service; when the service appears,
+  sharing hands over to it automatically.
 
 ### Fixed
 
 - The installer now adds a Start Menu shortcut, so OpenPrintCast appears in
   Windows Search, plus an uninstall shortcut and an optional desktop icon.
+- Installing over an existing OpenPrintCast no longer fails when the old
+  service registration is still draining: repair updates the service in
+  place instead of deleting and recreating it, service commands ask
+  Windows only for the rights they need (so status works without
+  administrator rights), and a failed service install now shows the
+  actual error instead of asking you to run setup as administrator.
 
 ### Security
 

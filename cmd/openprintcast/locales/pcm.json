@@ -262,5 +262,6 @@
   "repair_service": "Repair Service",
   "couldnt_set_up_service": "We no fit set up di OpenPrintCast service.",
   "admin_prompt_cancelled": "Di administrator prompt don cancel.",
-  "service_disconnected": "Service don disconnect"
+  "service_disconnected": "Service don disconnect",
+  "standalone_sharing": "Na from dis app sharing dey happen. Install di service make printers share before anybody sign in."
 }

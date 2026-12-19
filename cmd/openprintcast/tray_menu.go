@@ -106,7 +106,7 @@ func printerItem(p trayPrinter, act trayActions) *mygo.MenuItem {
 // Printers page lists, with their sharing state.
 func (a *bridgeApp) trayModel() trayModel {
 	m := trayModel{paused: a.paused}
-	if !a.clientConnected() {
+	if !a.clientConnected() || a.fallbackActive() {
 		m.setupLabel = a.setupLabel()
 	}
 	for _, p := range a.printers {

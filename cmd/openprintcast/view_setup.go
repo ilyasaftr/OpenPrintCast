@@ -4,10 +4,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Setup banner wording. The service owns sharing, so when it is not
-// running nothing is shared and the one useful action is to fix that.
+// Setup banner wording. In standalone fallback printers are shared
+// from this app and the banner offers the service as an upgrade
+// (sharing before sign-in); only when even the fallback could not
+// start is nothing shared.
 const (
 	serviceNotRunningText = "The OpenPrintCast service is not running, so printers are not being shared."
+	standaloneText        = "Sharing from this app. Install the service to share printers before anyone signs in."
 	installServiceLabel   = "Install Service"
 	startServiceLabel     = "Start Service"
 	repairServiceLabel    = "Repair Service"
@@ -25,17 +28,23 @@ func (a *bridgeApp) setupLabel() string {
 	}
 }
 
-// viewSetupBanner explains the disconnected state and offers the fix.
-// It renders nothing while the service answers.
+// viewSetupBanner offers the service setup action whenever the
+// service is not the engine sharing: standalone fallback (warning,
+// sharing works) or disconnected (error, nothing shared). It renders
+// nothing while the service answers.
 func (a *bridgeApp) viewSetupBanner(c *ui.Context) {
-	if a.clientConnected() {
+	if a.clientConnected() && !a.fallbackActive() {
 		return
+	}
+	text, lvl := serviceNotRunningText, levelError
+	if a.fallbackActive() {
+		text, lvl = standaloneText, levelWarn
 	}
 	t := c.Theme()
 	ui.Row(c).Gap(bannerGap).Padding(bannerPaddingV, bannerPaddingH).Radius(t.Radius).Background(t.Surface).
-		Border(hairline, levelColor(t, levelError)).Children(func() {
-		statusDot(c, levelError)
-		translatedText(c, serviceNotRunningText).Grow(1)
+		Border(hairline, levelColor(t, lvl)).Children(func() {
+		statusDot(c, lvl)
+		translatedText(c, text).Grow(1)
 		if ui.PrimaryButton(c, localize(c.Locale(), a.setupLabel())).
 			Busy(a.setupBusy).AccessDisabled(a.setupBusy).Clicked() {
 			a.startServiceSetup()

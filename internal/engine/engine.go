@@ -25,8 +25,10 @@ type Engine struct {
 	paths   Paths
 	backend winspool.Backend
 	host    string
-	// mode names this engine in IPC status: "service" or "headless".
+	// mode names this engine in IPC status: "service", "headless"
+	// or "standalone" (the tray's in-process fallback).
 	mode     string
+	noIPC    bool
 	version  string
 	printers []core.PrinterInfo
 	shared   *bridgenet.SharedState
@@ -72,6 +74,11 @@ type Options struct {
 	// WorkerTimeout bounds one render job; zero means
 	// DefaultWorkerTimeout.
 	WorkerTimeout time.Duration
+	// NoIPC skips the IPC listener. The tray's standalone fallback
+	// sets it: it talks to its in-process engine directly, and must
+	// not squat the service pipe name, so the real service can start
+	// later and take over without a pipe fight.
+	NoIPC bool
 }
 
 // New loads the config from opts.Paths, seeds printers from the
@@ -114,6 +121,7 @@ func New(opts Options) *Engine {
 	}
 	e := &Engine{
 		cfg: cfg, paths: paths, backend: backend, host: host, mode: mode, version: opts.Version,
+		noIPC:    opts.NoIPC,
 		printers: printers, shared: shared, history: history,
 		onVerboseLogging: opts.OnVerboseLogging,
 	}
@@ -154,6 +162,10 @@ func New(opts Options) *Engine {
 // copy), this engine still serves printers and only logs the conflict —
 // clients keep talking to the first engine.
 func (e *Engine) Run(ctx context.Context) {
+	if e.noIPC {
+		RunServerForever(ctx, e.shared, bridgenet.DefaultPort)
+		return
+	}
 	if listener, err := ipc.Listen(); err != nil {
 		slog.Default().With("component", "engine").Warn("ipc channel unavailable; tray and CLI control will not reach this engine", "err", err)
 	} else {

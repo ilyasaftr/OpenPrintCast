@@ -262,5 +262,6 @@
   "repair_service": "修复服务",
   "couldnt_set_up_service": "无法设置 OpenPrintCast 服务。",
   "admin_prompt_cancelled": "管理员提示已取消。",
-  "service_disconnected": "服务已断开连接"
+  "service_disconnected": "服务已断开连接",
+  "standalone_sharing": "正在通过此应用共享。安装服务后，无需登录即可共享打印机。"
 }

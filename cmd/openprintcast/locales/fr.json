@@ -262,5 +262,6 @@
   "repair_service": "Réparer le service",
   "couldnt_set_up_service": "Impossible de configurer le service OpenPrintCast.",
   "admin_prompt_cancelled": "L'invite administrateur a été annulée.",
-  "service_disconnected": "Service déconnecté"
+  "service_disconnected": "Service déconnecté",
+  "standalone_sharing": "Partage depuis cette application. Installez le service pour partager les imprimantes avant toute connexion."
 }

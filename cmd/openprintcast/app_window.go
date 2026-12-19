@@ -142,13 +142,16 @@ func (a *bridgeApp) run() error {
 	a.ctx = ctx
 	a.cancel = cancel
 	a.network().ctx = ctx
-	// The service owns the IPP port and the IPC channel; the tray only
-	// syncs from it. Never start a competing server, even if the
-	// service stops mid-session: the setup state takes over instead.
+	// Sync from the service, or share standalone while it is gone;
+	// the poll loop hands over when the service appears.
 	go a.clientLoop(ctx)
 
 	a.updates().Start(ctx)
 
 	a.registerAppHandlers(cancel)
-	return mygo.App.Run()
+	err := mygo.App.Run()
+	if fb := a.fallback.Load(); fb != nil {
+		fb.stop()
+	}
+	return err
 }

@@ -262,5 +262,6 @@
   "repair_service": "サービスを修復",
   "couldnt_set_up_service": "OpenPrintCast サービスを設定できませんでした。",
   "admin_prompt_cancelled": "管理者プロンプトがキャンセルされました。",
-  "service_disconnected": "サービスが切断されました"
+  "service_disconnected": "サービスが切断されました",
+  "standalone_sharing": "このアプリから共有しています。サインイン前にも共有するにはサービスをインストールしてください。"
 }

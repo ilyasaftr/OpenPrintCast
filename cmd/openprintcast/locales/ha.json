@@ -262,5 +262,6 @@
   "repair_service": "Gyara Sabis",
   "couldnt_set_up_service": "Ba a iya saita sabis na OpenPrintCast ba.",
   "admin_prompt_cancelled": "An soke buƙatar mai gudanarwa.",
-  "service_disconnected": "Sabis ya katse"
+  "service_disconnected": "Sabis ya katse",
+  "standalone_sharing": "Ana rabawa daga wannan manhaja. Sanya sabis ɗin don raba firintoci kafin kowa ya shiga."
 }

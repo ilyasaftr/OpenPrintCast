@@ -1249,6 +1249,10 @@
   "@service_not_running": {
     "description": "The OpenPrintCast service is not running, so printers are not being shared."
   },
+  "standalone_sharing": "Sharing from this app. Install the service to share printers before anyone signs in.",
+  "@standalone_sharing": {
+    "description": "Sharing from this app. Install the service to share printers before anyone signs in."
+  },
   "install_service": "Install Service",
   "@install_service": {
     "description": "Install Service"

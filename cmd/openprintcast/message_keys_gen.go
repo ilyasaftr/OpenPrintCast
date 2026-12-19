@@ -210,6 +210,7 @@ var messageSpecs = map[string]messageSpec{
 	"Share Print to Folder":               {key: "share_print_to_folder", args: 0},
 	"Sharing %d of %d":                    {key: "sharing_number_of_number", args: 2},
 	"Sharing continues in the background. Click the tray icon to open the window, or choose Quit from its menu.": {key: "sharing_continues_in_the_background_click_the_t_8d1c553a", args: 0},
+	"Sharing from this app. Install the service to share printers before anyone signs in.":                       {key: "standalone_sharing", args: 0},
 	"Sharing is paused. Print jobs from iPhone, iPad, Mac and Android are rejected until you resume.":            {key: "sharing_is_paused_print_jobs_from_iphone_ipad_m_0dee0725", args: 0},
 	"Show Printers": {key: "show_printers", args: 0},
 	"Show a notification when a print job fails. Not shown while sharing is paused.": {key: "show_a_notification_when_a_print_job_fails_not_f423460c", args: 0},
