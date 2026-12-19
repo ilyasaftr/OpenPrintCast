@@ -22,6 +22,11 @@ ships without notes.
   it. Per-user printer connections are not shared in service mode; use
   local USB or TCP/IP queues.
 
+### Fixed
+
+- The installer now adds a Start Menu shortcut, so OpenPrintCast appears in
+  Windows Search, plus an uninstall shortcut and an optional desktop icon.
+
 ### Security
 
 - Updated dependencies, including golang.org/x/net v0.64.0 and Go 1.27.5,
