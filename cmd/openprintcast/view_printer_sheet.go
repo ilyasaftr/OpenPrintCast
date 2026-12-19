@@ -41,7 +41,7 @@ func (a *bridgeApp) commitPrinterSheet(c *ui.Context, p *core.PrinterInfo) {
 	name, nowHidden := p.WindowsName, wasVisible && !a.visiblePrinter(*p)
 	a.printerDialogOpen = false
 	orderPrinters(a.printers)
-	a.printersChanged()
+	a.printersChanged(name)
 	if nowHidden {
 		c.Toast(localizeFormat(c.Locale(), "%s is now hidden. Turn on Show virtual printers to see it.", name))
 	}
@@ -66,7 +66,7 @@ func (a *bridgeApp) viewPrinterDialog(c *ui.Context) {
 		ui.Segmented(c.Key("sheet-tab"), &a.sheetTab, localize(c.Locale(), "General"), localize(c.Locale(), "Supply Levels")).Margin(sectionGap, 0, controlGap, 0)
 		// The tab content scrolls when the window is too small for it, so
 		// the buttons underneath stay reachable on the smallest windows.
-		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Children(func() {
+		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Padding(0, scrollbarGutter, 0, 0).Children(func() {
 			if a.sheetTab == 0 {
 				ui.Column(c.Key("sheet-general")).Gap(sectionGap).Children(func() {
 					if a.sheetFields(c, p, nameErr) {

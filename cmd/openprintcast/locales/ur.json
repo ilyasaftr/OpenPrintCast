@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "OpenPrintCast سروس سیٹ اپ نہیں ہو سکی۔",
   "admin_prompt_cancelled": "ایڈمنسٹریٹر پرامپٹ منسوخ کر دیا گیا۔",
   "service_disconnected": "سروس منقطع ہو گئی",
-  "standalone_sharing": "اس ایپ سے اشتراک ہو رہا ہے۔ کسی کے سائن ان کرنے سے پہلے پرنٹرز کا اشتراک کرنے کے لیے سروس انسٹال کریں۔"
+  "standalone_sharing": "اس ایپ سے اشتراک ہو رہا ہے۔ کسی کے سائن ان کرنے سے پہلے پرنٹرز کا اشتراک کرنے کے لیے سروس انسٹال کریں۔",
+  "this_app_can_t_reach_the_service": "یہ ایپ OpenPrintCast سروس تک نہیں پہنچ سکتی، اس لیے اشتراک دکھا یا بدل نہیں سکتی۔",
+  "clearing_finished_jobs_needs_administrator": "مکمل کام صاف کرنے کے لیے منتظم کے حقوق درکار ہیں۔ OpenPrintCast کو منتظم کے طور پر چلائیں۔",
+  "couldn_t_clear_the_finished_jobs": "مکمل کام صاف نہیں ہو سکے۔ وہ اب بھی فہرست میں ہیں۔",
+  "restoring_finished_jobs_needs_administrator": "مکمل کام بحال کرنے کے لیے منتظم کے حقوق درکار ہیں۔ OpenPrintCast کو منتظم کے طور پر چلائیں۔",
+  "couldn_t_restore_the_finished_jobs": "مکمل کام بحال نہیں ہو سکے۔"
 }

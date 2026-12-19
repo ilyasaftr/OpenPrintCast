@@ -37,7 +37,6 @@ var (
 	listenIPC          = ipc.Listen
 	errIPCUnavailable  = ipc.ErrUnavailable
 	ipcPrinterFrom     = ipc.PrinterFrom
-	patchFromConfig    = ipc.PatchFromConfig
 
 	loadConfig                    = engine.LoadConfigFile
 	configPath                    = engine.UserConfigPath

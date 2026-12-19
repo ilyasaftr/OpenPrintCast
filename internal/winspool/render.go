@@ -35,8 +35,10 @@ func pageRenderSize(pageW, pageH, dpiX, dpiY, maxDPI int) (renderW, renderH int,
 	if renderW <= 0 || renderH <= 0 {
 		return 0, 0, false
 	}
-	if pixels := int64(renderW) * int64(renderH); pixels > 50_000_000 {
-		scale := math.Sqrt(49_000_000 / float64(pixels))
+	if pixels := int64(renderW) * int64(renderH); pixels > maxRasterPixels {
+		// Scale to just under the budget (the 49/50 margin absorbs
+		// rounding), so the PDF renderer never exceeds it.
+		scale := math.Sqrt(float64(maxRasterPixels) * 49 / 50 / float64(pixels))
 		renderW = int(float64(renderW) * scale)
 		renderH = int(float64(renderH) * scale)
 	}

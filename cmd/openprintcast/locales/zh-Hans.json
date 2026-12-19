@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "无法设置 OpenPrintCast 服务。",
   "admin_prompt_cancelled": "管理员提示已取消。",
   "service_disconnected": "服务已断开连接",
-  "standalone_sharing": "正在通过此应用共享。安装服务后，无需登录即可共享打印机。"
+  "standalone_sharing": "正在通过此应用共享。安装服务后，无需登录即可共享打印机。",
+  "this_app_can_t_reach_the_service": "此应用无法连接到 OpenPrintCast 服务，因此无法显示或更改共享。",
+  "clearing_finished_jobs_needs_administrator": "清除已完成的作业需要管理员权限。请以管理员身份运行 OpenPrintCast。",
+  "couldn_t_clear_the_finished_jobs": "无法清除已完成的作业。它们仍在列表中。",
+  "restoring_finished_jobs_needs_administrator": "恢复已完成的作业需要管理员权限。请以管理员身份运行 OpenPrintCast。",
+  "couldn_t_restore_the_finished_jobs": "无法恢复已完成的作业。"
 }

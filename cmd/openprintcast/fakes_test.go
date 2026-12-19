@@ -127,6 +127,7 @@ type fakeEngine struct {
 	patches     []configPatch
 	printerSets [][]core.PrinterEntry
 	history     jobHistory
+	jobs        *core.JobLog
 	rescan      []core.PrinterInfo
 	err         error
 }
@@ -159,7 +160,11 @@ func (f *fakeEngine) Call(method string, params, out any) error {
 	}
 	switch method {
 	case "status":
-		return respond(ipcStatus{Version: version, Mode: "service", Host: "PC", Config: f.cfg})
+		status := ipcStatus{Version: version, Mode: "service", Host: "PC", Config: f.cfg}
+		if f.jobs != nil {
+			status.Jobs = f.jobs.List()
+		}
+		return respond(status)
 	case "config.set":
 		var patch configPatch
 		decode(&patch)
@@ -189,31 +194,52 @@ func (f *fakeEngine) Call(method string, params, out any) error {
 		}
 		return respond([]ipcPrinter{})
 	case "printers.rescan":
-		wire := make([]ipcPrinter, 0, len(f.rescan))
-		for _, printer := range f.rescan {
+		// Like the engine: saved choices overlay the discovery and
+		// the result persists.
+		printers := applySavedPrinters(append([]core.PrinterInfo(nil), f.rescan...), f.cfg.Printers)
+		if f.path != "" {
+			_ = f.cfg.SaveConfig(f.path)
+		}
+		wire := make([]ipcPrinter, 0, len(printers))
+		for _, printer := range printers {
 			wire = append(wire, ipcPrinterFrom(printer))
 		}
 		return respond(wire)
 	case "jobs.clear_finished":
+		// Like the engine: the receipt is what its own log dropped,
+		// predecessors included.
+		var cleared core.ClearedJobs
+		if f.jobs != nil {
+			cleared = f.jobs.TakeFinished()
+		}
 		historyErr := ""
 		if f.history != nil {
 			if err := f.history.Clear(); err != nil {
 				historyErr = err.Error()
 			}
 		}
-		return respond(map[string]any{"jobs": []core.JobEntry{}, "history_error": historyErr})
+		items := cleared.Items()
+		if items == nil {
+			items = []core.ClearedJob{}
+		}
+		return respond(map[string]any{"jobs": items, "history_error": historyErr})
 	case "jobs.reinstate":
 		var p struct {
-			Jobs []core.JobEntry `json:"jobs"`
+			Jobs []core.ClearedJob `json:"jobs"`
 		}
 		decode(&p)
+		cleared := core.ClearedJobsFromItems(p.Jobs)
+		restored := 0
+		if f.jobs != nil {
+			restored = f.jobs.Reinstate(cleared)
+		}
 		historyErr := ""
 		if f.history != nil {
-			if err := f.history.Restore(p.Jobs); err != nil {
+			if err := f.history.Restore(cleared.Entries()); err != nil {
 				historyErr = err.Error()
 			}
 		}
-		return respond(map[string]any{"restored": true, "history_error": historyErr})
+		return respond(map[string]any{"restored": restored, "history_error": historyErr})
 	case "jobs.cancel":
 		return respond(map[string]bool{"cancelled": true})
 	default:
@@ -253,9 +279,6 @@ func applyPatchForTest(cfg *core.AppConfig, patch configPatch) {
 	}
 	if patch.ReadSupplyLevels != nil {
 		cfg.ReadSupplyLevels = *patch.ReadSupplyLevels
-	}
-	if patch.Printers != nil {
-		cfg.Printers = patch.Printers
 	}
 }
 

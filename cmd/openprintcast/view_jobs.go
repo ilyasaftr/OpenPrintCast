@@ -123,18 +123,23 @@ func (a *bridgeApp) currentTime() time.Time {
 }
 
 // jobColumns is the column set for the given window width: the narrow
-// layout drops User and Pages so Status always stays visible.
+// layout drops User and Pages so Status always stays visible. The
+// trailing empty column reserves the scrollbar gutter inside the
+// table, so its overlay bar never paints over the last column.
 func jobColumns(width float32) []ui.TableColumn {
+	gutter := ui.TableColumn{Width: scrollbarGutter}
 	if width < wideJobsWidth {
 		return []ui.TableColumn{
 			{Title: colReceived, Width: jobReceivedNarrow}, {Title: colDocument},
 			{Title: colPrinter, Width: jobPrinterWidth}, {Title: colStatus, Width: jobStatusWidth},
+			gutter,
 		}
 	}
 	return []ui.TableColumn{
 		{Title: colReceived, Width: jobReceivedWidth}, {Title: colDocument}, {Title: colUser, Width: jobUserWidth},
 		{Title: colPrinter, Width: jobPrinterWideWidth}, {Title: colPages, Width: jobPagesWidth, Align: ui.End},
 		{Title: colStatus, Width: jobStatusWidth}, {Title: colDetails, Width: jobDetailsWidth},
+		gutter,
 	}
 }
 

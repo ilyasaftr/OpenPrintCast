@@ -73,9 +73,13 @@ func TestSetupButtonRunsElevatedActionOnce(t *testing.T) {
 		<-release
 		return nil
 	}
-	// Run setup on a goroutine the test controls, done back inline.
+	// Run setup on a goroutine the test controls. The completion
+	// callback writes UI-owned state (setupBusy), so it must run on
+	// the test thread, after the worker finishes — running it on the
+	// worker goroutine races the banner render in tt.Advance.
+	workDone := make(chan func(), 1)
 	app.setupRunner = func(work, done func()) {
-		go func() { work(); done() }()
+		go func() { work(); workDone <- done }()
 	}
 	tt := ui.NewTester(app.view, 860, 620)
 	if err := tt.Click(startServiceLabel); err != nil {
@@ -92,6 +96,12 @@ func TestSetupButtonRunsElevatedActionOnce(t *testing.T) {
 	// A second click while busy does nothing.
 	app.startServiceSetup()
 	close(release)
+	select {
+	case done := <-workDone:
+		done() // on the test thread, as RunOnMain would
+	case <-time.After(2 * time.Second):
+		t.Fatal("setup work did not finish")
+	}
 	tt.Advance(200 * time.Millisecond)
 	select {
 	case action := <-actions:
@@ -144,5 +154,33 @@ func TestSaveUIPrefsPreservesSharingKeys(t *testing.T) {
 	loaded := store.Load()
 	if !loaded.ReversePageOrder || len(loaded.Printers) != 1 || loaded.Language != "de" || loaded.LastTab != "jobs" {
 		t.Fatalf("round trip = %+v", loaded)
+	}
+}
+
+// A service that claims to run but does not answer gets disconnected
+// wording, not a claim that sharing stopped; only a confirmed stopped
+// or absent service is described as not running.
+func TestSetupBannerWordingFollowsWhatIsKnown(t *testing.T) {
+	for _, tc := range []struct {
+		state serviceState
+		want  string
+	}{
+		{serviceState{Installed: true, Running: true, State: "running"}, serviceDisconnectedText},
+		{serviceState{State: "unknown"}, serviceDisconnectedText},
+		{serviceState{Installed: true, State: "stopped"}, serviceNotRunningText},
+		{serviceState{Installed: false, State: "not-installed"}, serviceNotRunningText},
+	} {
+		app := disconnectedApp(t, tc.state)
+		tt := ui.NewTester(app.view, 860, 620)
+		if !tt.HasText(tc.want) {
+			t.Errorf("state %+v: banner missing %q; texts %q", tc.state, tc.want, tt.Texts())
+		}
+		other := serviceNotRunningText
+		if tc.want == other {
+			other = serviceDisconnectedText
+		}
+		if tt.HasText(other) {
+			t.Errorf("state %+v: banner also claims %q", tc.state, other)
+		}
 	}
 }

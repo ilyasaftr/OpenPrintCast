@@ -56,7 +56,7 @@ func (a *bridgeApp) viewPrinters(c *ui.Context) {
 	a.scanTick(c)
 	ui.Row(c).Gap(sectionGap).Children(func() { a.printersToolbar(c) })
 	a.viewNetworkBanner(c)
-	ui.Scroll(c).Grow(1).Gap(controlGap).Children(func() {
+	ui.Scroll(c).Grow(1).Gap(controlGap).Padding(0, scrollbarGutter, 0, 0).Children(func() {
 		a.printerGroup(c)
 		groupFooter(c, localizedConnectionLine(c.Locale(), a.host, a.lanIP(), bridgenet.DefaultPort), t.TextMuted)
 		groupSpacer(c)
@@ -77,7 +77,7 @@ func (a *bridgeApp) printersToolbar(c *ui.Context) {
 		Tooltip(localize(c.Locale(), searchTip)).KeyShortcuts(ui.Cmd, ui.KeyF).Bind(&a.printerSearch).Grow(1)
 	if ui.Checkbox(c.Key("show-virtual-printers"), &a.cfg.ShowVirtualPrinters, localize(c.Locale(), "Show virtual printers")).MinHeight(minControlHeight).
 		Tooltip(localize(c.Locale(), "Include software printers such as Microsoft Print to PDF")).Changed() {
-		a.syncTray()
+		a.showVirtualPrintersChanged()
 	}
 	a.scanButton(c, wide)
 }
@@ -158,7 +158,7 @@ func (a *bridgeApp) printerRow(c *ui.Context, p *core.PrinterInfo) {
 				a.openPrinterSheet(p)
 			}
 			if ui.Switch(c, &p.Enabled).Label(localize(c.Locale(), "Share ") + p.WindowsName).Changed() {
-				a.printersChanged()
+				a.printersChanged(p.WindowsName)
 			}
 		})
 	})
@@ -232,7 +232,7 @@ func (a *bridgeApp) folderSwitchRow(c *ui.Context) {
 		func() { translatedText(c, "Print to Folder").Bold().SingleLine() }, detail, detailColor, func() {
 			disabled := !a.cfg.FolderEnabled && !filepath.IsAbs(a.cfg.FolderPath)
 			if ui.Switch(c.Key("share-print-to-folder"), &a.cfg.FolderEnabled).Label(localize(c.Locale(), "Share Print to Folder")).Disabled(disabled).Changed() {
-				a.folderSettingsChanged()
+				a.folderEnabledChanged()
 			}
 		})
 }

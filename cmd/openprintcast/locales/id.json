@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "Tidak dapat menyiapkan layanan OpenPrintCast.",
   "admin_prompt_cancelled": "Permintaan administrator dibatalkan.",
   "service_disconnected": "Layanan terputus",
-  "standalone_sharing": "Berbagi dari aplikasi ini. Pasang layanan agar printer dapat dibagikan sebelum siapa pun masuk."
+  "standalone_sharing": "Berbagi dari aplikasi ini. Pasang layanan agar printer dapat dibagikan sebelum siapa pun masuk.",
+  "this_app_can_t_reach_the_service": "Aplikasi ini tidak dapat menjangkau layanan OpenPrintCast, jadi tidak dapat menampilkan atau mengubah pembagian.",
+  "clearing_finished_jobs_needs_administrator": "Menghapus pekerjaan yang selesai memerlukan hak administrator. Jalankan OpenPrintCast sebagai administrator.",
+  "couldn_t_clear_the_finished_jobs": "Tidak dapat menghapus pekerjaan yang selesai. Pekerjaan tersebut masih tercantum.",
+  "restoring_finished_jobs_needs_administrator": "Memulihkan pekerjaan yang selesai memerlukan hak administrator. Jalankan OpenPrintCast sebagai administrator.",
+  "couldn_t_restore_the_finished_jobs": "Tidak dapat memulihkan pekerjaan yang selesai."
 }

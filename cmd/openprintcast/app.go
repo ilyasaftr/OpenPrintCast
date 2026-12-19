@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -99,10 +100,34 @@ type bridgeApp struct {
 	// scans tracks Scan Again (created on first use); scanner and runScan
 	// replace the spooler scan and its goroutine in tests (nil: the
 	// production ones); emptyScanSeen remembers an empty scan answer.
-	scans         *scanState
-	scanner       printerScanner
-	runScan       scanRunner
-	emptyScanSeen bool
+	// scanSavedAtStart is the saved printer choices as they were when
+	// the running scan began, so choices changed mid-scan can be told
+	// apart from the cached ones the service result already reflects.
+	scans            *scanState
+	scanner          printerScanner
+	runScan          scanRunner
+	emptyScanSeen    bool
+	scanSavedAtStart []core.PrinterEntry
+
+	// syncMu guards the snapshot ordering counters. refreshCounter
+	// stamps each status refresh as it starts; ackedCounter is the
+	// stamp at the last mutation the engine acknowledged, so a
+	// snapshot that started before that acknowledgement can be
+	// recognised as stale and dropped instead of overwriting the
+	// acknowledged change. appliedCounter is the newest snapshot
+	// stamp applied, so an older response landing late cannot
+	// overwrite a newer one.
+	syncMu sync.Mutex
+	// refreshMu serializes status refreshes: the ticker and explicit
+	// requests can race, and two recoveries must not close each
+	// other's connection or hand over twice. A refresh that finds one
+	// already running drops out; the running one (or the stale-
+	// snapshot rejection it triggers) reconciles, and the poll is
+	// the backstop.
+	refreshMu      sync.Mutex
+	refreshCounter uint64
+	ackedCounter   uint64
+	appliedCounter uint64
 
 	// net is the reachability check and the firewall fix (created on first
 	// use; see network).

@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "Der OpenPrintCast-Dienst konnte nicht eingerichtet werden.",
   "admin_prompt_cancelled": "Die Administratorabfrage wurde abgebrochen.",
   "service_disconnected": "Dienst getrennt",
-  "standalone_sharing": "Freigabe über diese App. Installieren Sie den Dienst, um Drucker schon vor der Anmeldung freizugeben."
+  "standalone_sharing": "Freigabe über diese App. Installieren Sie den Dienst, um Drucker schon vor der Anmeldung freizugeben.",
+  "this_app_can_t_reach_the_service": "Diese App erreicht den OpenPrintCast-Dienst nicht, daher kann sie die Freigabe weder anzeigen noch ändern.",
+  "clearing_finished_jobs_needs_administrator": "Das Löschen abgeschlossener Jobs erfordert Administratorrechte. Führen Sie OpenPrintCast als Administrator aus.",
+  "couldn_t_clear_the_finished_jobs": "Die abgeschlossenen Jobs konnten nicht gelöscht werden. Sie sind noch aufgeführt.",
+  "restoring_finished_jobs_needs_administrator": "Das Wiederherstellen abgeschlossener Jobs erfordert Administratorrechte. Führen Sie OpenPrintCast als Administrator aus.",
+  "couldn_t_restore_the_finished_jobs": "Die abgeschlossenen Jobs konnten nicht wiederhergestellt werden."
 }

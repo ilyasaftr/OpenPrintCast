@@ -13,6 +13,10 @@ const (
 	settingsWidth = 640
 	rowInset      = 56
 	settingInset  = 14
+	// scrollbarGutter is reserved at the right edge of scrolling
+	// content: the overlay scrollbar's track (12) plus breathing
+	// room, so the bar never paints over header text or card edges.
+	scrollbarGutter = 16
 )
 
 // The app mark in the header shows from headerMarkMinWidth, where the

@@ -37,25 +37,70 @@ type trayClient struct {
 	connected atomic.Bool
 }
 
+// normalizeCaller turns a typed nil *ipcClient into a nil interface.
+// Storing the typed nil would pass every nil check and panic on the
+// first call, exactly when startup could not reach the engine and the
+// tray most needs its reconnect path.
+func normalizeCaller(client ipcCaller) ipcCaller {
+	if client == nil {
+		return nil
+	}
+	if typed, ok := client.(*ipcClient); ok && typed == nil {
+		return nil
+	}
+	return client
+}
+
 func (c *trayClient) Call(method string, params, out any) error {
-	c.mu.Lock()
-	client := c.ipc
-	c.mu.Unlock()
+	client := c.current()
 	if client == nil {
 		return errIPCUnavailable
 	}
 	return client.Call(method, params, out)
 }
 
+// current is the caller in use right now, or nil while disconnected.
+func (c *trayClient) current() ipcCaller {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ipc
+}
+
 func (c *trayClient) replace(client ipcCaller) {
+	client = normalizeCaller(client)
 	c.mu.Lock()
 	old := c.ipc
 	c.ipc = client
 	c.mu.Unlock()
-	if old != nil {
+	if old != nil && old != client {
 		old.Close()
 	}
 	c.connected.Store(client != nil)
+}
+
+// replaceIfCurrent swaps in client only when failed is still the
+// caller in use, reporting whether it did. Two refreshes can fail on
+// the same dead connection and both probe for a replacement; the
+// second must not close the first recovery's live connection out from
+// under a command using it. The caller closes client when this
+// reports false.
+func (c *trayClient) replaceIfCurrent(failed, client ipcCaller) bool {
+	client = normalizeCaller(client)
+	c.mu.Lock()
+	if c.ipc != failed {
+		c.mu.Unlock()
+		return false
+	}
+	c.ipc = client
+	c.mu.Unlock()
+	if failed != nil && failed != client {
+		failed.Close()
+	}
+	c.connected.Store(client != nil)
+	return true
 }
 
 // clientConnected reports whether the service link is up right now.
@@ -69,6 +114,7 @@ func (a *bridgeApp) clientConnected() bool {
 // service and every change goes back over IPC.
 func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig,
 	status ipcStatus, client ipcCaller) *bridgeApp {
+	client = normalizeCaller(client)
 	cfg := status.Config
 	if client == nil {
 		// Setup state: no snapshot yet, so show the last local config
@@ -77,11 +123,11 @@ func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig
 	}
 	cfg.Language = local.Language
 	cfg.LastTab = local.LastTab
-	cfg.LastSettingsSection = local.LastSettingsSection
 	cfg.AutoUpdateCheck = local.AutoUpdateCheck
 	cfg.UpdateBeta = local.UpdateBeta
 	cfg.SkippedUpdate = local.SkippedUpdate
 	cfg.LastUpdateCheck = local.LastUpdateCheck
+	cfg.LastSettingsSection = "" // deprecated; Settings opens on General
 	cfg.Language = normalizeLanguage(cfg.Language)
 	mygo.Updater.SetPrereleases(cfg.UpdateBeta)
 	mygo.App.SetLocale(localeTag(cfg.Language))
@@ -101,7 +147,7 @@ func newClientBridgeApp(logs logControl, store configStore, local core.AppConfig
 	app := &bridgeApp{
 		printers:           printers,
 		tab:                tabFromName(cfg.LastTab),
-		settingsSection:    sectionIDOrDefault(cfg.LastSettingsSection),
+		settingsSection:    sectionGeneral, // Settings always opens on General; revealUpdates is the one exception
 		paused:             status.Paused,
 		reversePageOrder:   cfg.ReversePageOrder,
 		autoRotateToFit:    cfg.AutoRotateToFit,
@@ -170,9 +216,9 @@ func (c ipcJobCanceler) CancelJob(id string) bool {
 func (a *bridgeApp) applyServiceSnapshot(status ipcStatus) {
 	local := a.cfg
 	a.cfg = status.Config
+	a.cfg.LastSettingsSection = "" // deprecated; Settings opens on General
 	a.cfg.Language = local.Language
 	a.cfg.LastTab = local.LastTab
-	a.cfg.LastSettingsSection = local.LastSettingsSection
 	a.cfg.AutoUpdateCheck = local.AutoUpdateCheck
 	a.cfg.UpdateBeta = local.UpdateBeta
 	a.cfg.SkippedUpdate = local.SkippedUpdate
@@ -207,7 +253,17 @@ func (a *bridgeApp) applyServiceSnapshot(status ipcStatus) {
 	if a.announcer != nil {
 		a.announcer.SetEnabled(a.cfg.NotifyOnFailure)
 	}
-	a.publishPrinters()
+	// The snapshot is authoritative for verbose logging too: a change
+	// made through the CLI (or a rejected tray edit snapping back)
+	// must reach the tray logger, not just the switch.
+	a.logger().SetVerbose(a.cfg.VerboseLogging)
+	// A successful snapshot proves the printer list is readable again,
+	// so a scan failure left over from before a reconnect or handover
+	// must not keep warning over a list that renders.
+	a.scanState().ClearFailure()
+	// Mirror publication only: applying a snapshot must never request
+	// another one, or the tray refreshes in an unbounded cycle.
+	a.publishPrintersMirror()
 	a.syncTray()
 	a.invalidateWindow()
 	a.maybeImportLegacy(status)
@@ -245,8 +301,50 @@ func (a *bridgeApp) maybeImportLegacy(status ipcStatus) {
 			return
 		}
 		componentLogger(componentApp).Info("imported legacy settings into the service")
+		a.markMutationAcked()
 		a.requestServiceRefresh()
 	}()
+}
+
+// nextRefreshStamp stamps a status refresh as it starts.
+func (a *bridgeApp) nextRefreshStamp() uint64 {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	a.refreshCounter++
+	return a.refreshCounter
+}
+
+// markMutationAcked records that the engine acknowledged a change the
+// tray made: any snapshot that started before now may predate it and
+// must not overwrite it when it lands.
+func (a *bridgeApp) markMutationAcked() {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	a.ackedCounter = a.refreshCounter
+}
+
+// snapshotCurrent reports whether the snapshot stamped stamp may be
+// applied: it started after the last acknowledged mutation and is not
+// older than the newest snapshot already applied. Applying records it.
+func (a *bridgeApp) snapshotCurrent(stamp uint64) bool {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if stamp <= a.ackedCounter || stamp < a.appliedCounter {
+		return false
+	}
+	a.appliedCounter = stamp
+	return true
+}
+
+// applySnapshotIfCurrent applies a refresh's snapshot on the UI thread
+// unless it is stale, in which case a fresh snapshot is requested to
+// reconcile the model with the engine.
+func (a *bridgeApp) applySnapshotIfCurrent(stamp uint64, status ipcStatus) {
+	if !a.snapshotCurrent(stamp) {
+		a.requestServiceRefresh()
+		return
+	}
+	a.applyServiceSnapshot(status)
 }
 
 // clientLoop keeps the tray in sync with the engine: an events
@@ -277,24 +375,44 @@ func (a *bridgeApp) requestServiceRefresh() {
 }
 
 func (a *bridgeApp) refreshFromService(ctx context.Context) {
+	if !a.refreshMu.TryLock() {
+		return
+	}
+	defer a.refreshMu.Unlock()
 	if a.fallbackActive() {
 		a.refreshFallback(ctx)
 		return
 	}
+	stamp := a.nextRefreshStamp()
+	failed := a.client.current()
 	var status ipcStatus
 	if err := a.client.Call("status", nil, &status); err != nil {
 		a.refreshServiceState()
+		// Only the refresh that still owns the dead connection acts
+		// on the failure: a concurrent refresh may already have
+		// reconnected (or started the fallback), and its live
+		// connection must not be closed or marked disconnected here.
+		if a.client.current() != failed {
+			return
+		}
 		if a.client.connected.Swap(false) {
 			componentLogger(componentApp).Warn("lost connection to engine", "err", err)
 			mygo.RunOnMain(func() { a.syncTray(); a.invalidateWindow() })
 		}
-		// Try to reconnect with a fresh connection.
+		// Try to reconnect with a fresh connection, swapping it in
+		// only if the failed one is still current.
 		if fresh, client, ok := probeIPC(500 * time.Millisecond); ok {
-			a.client.replace(client)
+			if !a.client.replaceIfCurrent(failed, client) {
+				client.Close() // another recovery already reconnected
+				return
+			}
 			a.client.mode = fresh.Mode
 			componentLogger(componentApp).Info("reconnected to engine", "mode", fresh.Mode)
-			mygo.RunOnMain(func() { a.applyServiceSnapshot(fresh) })
+			mygo.RunOnMain(func() { a.applySnapshotIfCurrent(stamp, fresh) })
 			return
+		}
+		if a.client.current() != failed {
+			return // recovered while probing; do not fall back
 		}
 		// The service is gone: keep sharing standalone instead of
 		// sitting disconnected. Handover repeats when it returns.
@@ -308,7 +426,7 @@ func (a *bridgeApp) refreshFromService(ctx context.Context) {
 		return
 	}
 	a.client.connected.Store(true)
-	mygo.RunOnMain(func() { a.applyServiceSnapshot(status) })
+	mygo.RunOnMain(func() { a.applySnapshotIfCurrent(stamp, status) })
 }
 
 // refreshFallback keeps the tray in sync with its standalone engine
@@ -316,6 +434,7 @@ func (a *bridgeApp) refreshFromService(ctx context.Context) {
 // fallback stops (releasing port 631; the service's IPP server
 // retries and takes it) and the tray becomes its client.
 func (a *bridgeApp) refreshFallback(ctx context.Context) {
+	stamp := a.nextRefreshStamp()
 	if fresh, client, ok := probeIPC(500 * time.Millisecond); ok {
 		componentLogger(componentApp).Info("service appeared; handing over from standalone fallback", "mode", fresh.Mode)
 		fb := a.fallback.Load()
@@ -324,7 +443,7 @@ func (a *bridgeApp) refreshFallback(ctx context.Context) {
 		a.client.replace(client)
 		a.client.mode = fresh.Mode
 		a.refreshServiceState()
-		mygo.RunOnMain(func() { a.applyServiceSnapshot(fresh) })
+		mygo.RunOnMain(func() { a.applySnapshotIfCurrent(stamp, fresh) })
 		return
 	}
 	a.refreshServiceState()
@@ -333,7 +452,7 @@ func (a *bridgeApp) refreshFallback(ctx context.Context) {
 		componentLogger(componentApp).Warn("standalone fallback status failed", "err", err)
 		return
 	}
-	mygo.RunOnMain(func() { a.applyServiceSnapshot(status) })
+	mygo.RunOnMain(func() { a.applySnapshotIfCurrent(stamp, status) })
 }
 
 func (a *bridgeApp) clientEventLoop(ctx context.Context) {
@@ -384,6 +503,20 @@ func (a *bridgeApp) onServiceEvent(event ipcEvent) {
 		})
 		return
 	}
+	if event.Event == "paused" && event.Paused != nil {
+		// Keep the mirror's paused flag current between snapshots, so
+		// a pause made elsewhere (the CLI) is reflected at once — the
+		// announcer also matches the pause-rejection reason itself,
+		// for a job event that outruns even this.
+		paused := *event.Paused
+		a.shared.SetPaused(paused)
+		mygo.RunOnMain(func() {
+			a.paused = paused
+			a.syncTray()
+			a.invalidateWindow()
+		})
+		return
+	}
 	if event.Event == "job" && event.Job != nil {
 		job := *event.Job
 		if a.announcer != nil {
@@ -412,14 +545,20 @@ func (a *bridgeApp) clientCallErr(method string, params any) error {
 		if errors.As(err, &ipcErr) && ipcErr.Code == "history_clear_failed" {
 			// The setting saved; the caller tells the user the stored
 			// history could not be erased.
+			a.markMutationAcked()
 		} else if errors.As(err, &ipcErr) && ipcErr.Code == "unauthorized" {
 			a.notices.PostError("That change needs administrator rights. Run OpenPrintCast as administrator to change service settings.")
 		} else {
 			a.notices.PostError("Couldn't reach the OpenPrintCast service. Your change was not saved.")
 		}
 		componentLogger(componentApp).Warn("service call failed", "method", method, "err", err)
+		// Reconcile from the engine so a rejected edit snaps back to
+		// the service's state instead of lingering until the next poll.
+		a.requestServiceRefresh()
 		return err
 	}
+	a.markMutationAcked()
+	a.requestServiceRefresh()
 	return nil
 }
 

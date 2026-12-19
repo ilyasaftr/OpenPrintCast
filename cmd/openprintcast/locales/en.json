@@ -1276,5 +1276,25 @@
   "service_disconnected": "Service disconnected",
   "@service_disconnected": {
     "description": "Service disconnected"
+  },
+  "this_app_can_t_reach_the_service": "This app can't reach the OpenPrintCast service, so it can't show or change sharing.",
+  "@this_app_can_t_reach_the_service": {
+    "description": "This app can't reach the OpenPrintCast service, so it can't show or change sharing."
+  },
+  "clearing_finished_jobs_needs_administrator": "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator.",
+  "@clearing_finished_jobs_needs_administrator": {
+    "description": "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+  },
+  "couldn_t_clear_the_finished_jobs": "Couldn't clear the finished jobs. They are still listed.",
+  "@couldn_t_clear_the_finished_jobs": {
+    "description": "Couldn't clear the finished jobs. They are still listed."
+  },
+  "restoring_finished_jobs_needs_administrator": "Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator.",
+  "@restoring_finished_jobs_needs_administrator": {
+    "description": "Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+  },
+  "couldn_t_restore_the_finished_jobs": "Couldn't restore the finished jobs.",
+  "@couldn_t_restore_the_finished_jobs": {
+    "description": "Couldn't restore the finished jobs."
   }
 }

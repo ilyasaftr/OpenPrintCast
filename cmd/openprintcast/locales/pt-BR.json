@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "Não foi possível configurar o serviço do OpenPrintCast.",
   "admin_prompt_cancelled": "O aviso de administrador foi cancelado.",
   "service_disconnected": "Serviço desconectado",
-  "standalone_sharing": "Compartilhando por este aplicativo. Instale o serviço para compartilhar impressoras antes de qualquer login."
+  "standalone_sharing": "Compartilhando por este aplicativo. Instale o serviço para compartilhar impressoras antes de qualquer login.",
+  "this_app_can_t_reach_the_service": "Este aplicativo não consegue acessar o serviço do OpenPrintCast, por isso não pode mostrar nem alterar o compartilhamento.",
+  "clearing_finished_jobs_needs_administrator": "Limpar os trabalhos concluídos requer direitos de administrador. Execute o OpenPrintCast como administrador.",
+  "couldn_t_clear_the_finished_jobs": "Não foi possível limpar os trabalhos concluídos. Eles ainda estão na lista.",
+  "restoring_finished_jobs_needs_administrator": "Restaurar os trabalhos concluídos requer direitos de administrador. Execute o OpenPrintCast como administrador.",
+  "couldn_t_restore_the_finished_jobs": "Não foi possível restaurar os trabalhos concluídos."
 }

@@ -45,12 +45,12 @@ func (a *bridgeApp) printingSettingsGroup(c *ui.Context) {
 	listGroupInset(c, settingInset,
 		func() {
 			settingRow(c, "Reverse page order", "Print pages last to first, for printers that stack paper face up.", func() {
-				a.settingSwitch(c, &a.reversePageOrder, "Reverse page order")
+				a.settingSwitch(c, &a.reversePageOrder, "Reverse page order", a.reversePageOrderChanged)
 			})
 		},
 		func() {
 			settingRow(c, "Auto-rotate to fit", "Rotate pages to match the paper orientation.", func() {
-				a.settingSwitch(c, &a.autoRotateToFit, "Auto-rotate to fit")
+				a.settingSwitch(c, &a.autoRotateToFit, "Auto-rotate to fit", a.autoRotateToFitChanged)
 			})
 		},
 		func() {
@@ -87,10 +87,11 @@ func (a *bridgeApp) changeLanguage(id string) {
 	a.syncTray()
 }
 
-// settingSwitch is a switch bound to a render setting that persists on change.
-func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string) {
+// settingSwitch is a switch bound to a render setting; changed saves
+// just that setting.
+func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string, changed func()) {
 	if ui.Switch(c, value).Label(localize(c.Locale(), label)).Changed() {
-		a.persistSettings()
+		changed()
 	}
 }
 
@@ -99,7 +100,7 @@ func (a *bridgeApp) qualityControl(c *ui.Context) {
 	dpi := float64(a.maxRenderDPI)
 	if ui.NumberInput(c, &dpi, core.MinRenderDPI, core.MaxRenderDPI, dpiStep).Label(localize(c.Locale(), "Maximum quality in DPI")).Width(dpiFieldWidth).Changed() {
 		a.maxRenderDPI = core.ClampRenderDPI(int(math.Round(dpi)))
-		a.persistSettings()
+		a.maxRenderDPIChanged()
 	}
 	translatedText(c, "DPI").TextColor(c.Theme().TextMuted)
 }

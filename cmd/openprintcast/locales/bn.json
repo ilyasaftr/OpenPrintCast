@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "OpenPrintCast পরিষেবা সেট আপ করা যায়নি।",
   "admin_prompt_cancelled": "প্রশাসকের প্রম্পট বাতিল করা হয়েছে।",
   "service_disconnected": "পরিষেবা সংযোগ বিচ্ছিন্ন",
-  "standalone_sharing": "এই অ্যাপ থেকে শেয়ার করা হচ্ছে। কেউ সাইন ইন করার আগেই প্রিন্টার শেয়ার করতে সার্ভিসটি ইনস্টল করুন।"
+  "standalone_sharing": "এই অ্যাপ থেকে শেয়ার করা হচ্ছে। কেউ সাইন ইন করার আগেই প্রিন্টার শেয়ার করতে সার্ভিসটি ইনস্টল করুন।",
+  "this_app_can_t_reach_the_service": "এই অ্যাপটি OpenPrintCast পরিষেবায় পৌঁছাতে পারছে না, তাই এটি শেয়ারিং দেখাতে বা বদলাতে পারছে না।",
+  "clearing_finished_jobs_needs_administrator": "সমাপ্ত কাজ মুছতে প্রশাসকের অধিকার দরকার। OpenPrintCast প্রশাসক হিসেবে চালান।",
+  "couldn_t_clear_the_finished_jobs": "সমাপ্ত কাজ মুছতে পারা যায়নি। সেগুলো এখনও তালিকায় আছে।",
+  "restoring_finished_jobs_needs_administrator": "সমাপ্ত কাজ ফিরিয়ে আনতে প্রশাসকের অধিকার দরকার। OpenPrintCast প্রশাসক হিসেবে চালান।",
+  "couldn_t_restore_the_finished_jobs": "সমাপ্ত কাজ ফিরিয়ে আনা যায়নি।"
 }

@@ -73,6 +73,7 @@ func (a *bridgeApp) startScan(now time.Time) bool {
 	if !a.scanState().Begin(now) {
 		return false
 	}
+	a.scanSavedAtStart = append([]core.PrinterEntry{}, a.cfg.Printers...)
 	a.requestNetCheck(now, false)
 	var (
 		printers []core.PrinterInfo
@@ -102,26 +103,75 @@ func safeScan(scanner printerScanner) (printers []core.PrinterInfo, err error) {
 func (a *bridgeApp) finishScan(printers []core.PrinterInfo, err error) {
 	outcome := a.applyScan(printers, err)
 	a.scanState().Finish(outcome)
+	if err == nil && !outcome.failed {
+		// The engine applied and persisted its saved choices during
+		// the rescan; that acknowledgement orders this result against
+		// snapshots still in flight, and a fresh snapshot reconciles
+		// the mirror (details, verdicts) with the engine.
+		a.markMutationAcked()
+		a.requestServiceRefresh()
+	}
 	a.printerStatus.Nudge()
 	a.printerCompat.Nudge()
 	a.invalidateWindow()
 }
 
-// applyScan replaces the printer list with a scan's result and reports what
-// changed. A failed scan, or a first empty answer after printers were
-// listed (the spooler reports its own failures as an empty list), leaves
-// the list and the saved choices alone; a second empty answer in a row is
+// applyScan replaces the printer list with a scan's result and reports
+// what changed. The engine's result is authoritative: it already
+// overlays and persists the saved choices, so the tray must not replay
+// its cached choices back through printers.set — another client's
+// newer choice would be overwritten by this tray's stale cache. The
+// one exception is a choice changed in this tray while the scan ran,
+// which the result cannot reflect yet; only those entries overlay,
+// locally, and the refresh after the scan reconciles with the engine.
+// A failed scan, or a first empty answer after printers were listed
+// (the spooler reports its own failures as an empty list), leaves the
+// list and the saved choices alone; a second empty answer in a row is
 // believed.
 func (a *bridgeApp) applyScan(scanned []core.PrinterInfo, err error) scanOutcome {
 	if a.rejectScan(scanned, err) {
 		return scanOutcome{failed: true, total: len(a.visibleNames(a.printers))}
 	}
-	next := applySavedPrinters(scanned, a.cfg.Printers)
+	changed := a.changedSavedSinceScan()
+	a.scanSavedAtStart = nil // the capture is consumed by this result
+	next := applySavedPrinters(scanned, changed)
 	orderPrinters(next)
 	before, after := a.visibleNames(a.printers), a.visibleNames(next)
 	a.printers = next
-	a.printersChanged()
+	a.publishPrintersMirror()
+	a.syncTray()
 	return diffNames(before, after)
+}
+
+// changedSavedSinceScan is the saved printer entries that differ from
+// when the running scan began: edits made in this tray mid-scan. With
+// no scan in flight it is empty, so a scan result stands as returned.
+func (a *bridgeApp) changedSavedSinceScan() []core.PrinterEntry {
+	if a.scanSavedAtStart == nil {
+		return nil
+	}
+	before := make(map[string]core.PrinterEntry, len(a.scanSavedAtStart))
+	for _, entry := range a.scanSavedAtStart {
+		before[windowsNameKey(entry.WindowsName)] = entry
+	}
+	var changed []core.PrinterEntry
+	for _, entry := range a.cfg.Printers {
+		if old, ok := before[windowsNameKey(entry.WindowsName)]; !ok || !printerEntryEqual(old, entry) {
+			changed = append(changed, entry)
+		}
+	}
+	return changed
+}
+
+func printerEntryEqual(a, b core.PrinterEntry) bool {
+	if a.WindowsName != b.WindowsName || a.AirPrintName != b.AirPrintName ||
+		a.Location != b.Location || a.Enabled != b.Enabled {
+		return false
+	}
+	if (a.VirtualOverride == nil) != (b.VirtualOverride == nil) {
+		return false
+	}
+	return a.VirtualOverride == nil || *a.VirtualOverride == *b.VirtualOverride
 }
 
 // rejectScan reports whether a scan result must not replace the list, and

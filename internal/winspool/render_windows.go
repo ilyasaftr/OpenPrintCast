@@ -158,7 +158,13 @@ func (j *gdiPrintJob) printPage(img image.Image, page, total int) error {
 	img = orientForPrint(img, g.width, g.height, g.dpiX, g.dpiY, j.settings.options.Orientation,
 		j.settings.AutoRotateToFit, j.prerotated)
 	mono := j.settings.options.PageMonochrome(page, total, j.defaultMonochrome)
-	if err := drawPage(j.ctx, j.dc, img, g.width, g.height, g.dpiX, g.dpiY, 0, 0, mono); err != nil {
+	// Draw against the physical sheet, not the printable area: a
+	// full-bleed page (a 100x150mm label, say) is already sized to the
+	// sheet, and fitting it inside the printable area would shrink it
+	// by the margins. pageDestination centers within the sheet and
+	// shifts by the printable offset, so sheet-sized pages print 1:1
+	// and smaller pages still fit.
+	if err := drawPage(j.ctx, j.dc, img, g.pageW, g.pageH, g.dpiX, g.dpiY, g.offsetX, g.offsetY, mono); err != nil {
 		return err
 	}
 	core.ReportProgress(j.ctx)
@@ -192,6 +198,14 @@ func spoolRendered(printer string, data []byte, mime string, settings RenderSett
 	name, err := windows.UTF16PtrFromString(printer)
 	if err != nil {
 		return SpoolError(printer, "invalid printer name")
+	}
+	// A PDF job that named no media still carries its page size: match
+	// the first page against the driver's forms so a label PDF prints
+	// on the label form instead of the printer default.
+	if mime == core.MIMEPDF && settings.options.PaperID == 0 {
+		if paperID, ok := pdfFormPaperID(printer, data); ok {
+			settings.options.PaperID = paperID
+		}
 	}
 	mode, defaultMonochrome, err := printDevMode(printer, name, settings.options)
 	if err != nil {

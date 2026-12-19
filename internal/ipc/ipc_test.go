@@ -23,7 +23,7 @@ func TestAuthorizeIPC(t *testing.T) {
 		}
 	}
 	for _, method := range []string{"pause", "resume", "printers.share", "printers.set",
-		"printers.rescan", "config.set", "config.set_key", "jobs.clear_finished"} {
+		"config.set", "config.set_key", "jobs.clear_finished", "jobs.reinstate"} {
 		if err := Authorize(method, admin); err != nil {
 			t.Errorf("%s must allow admin: %v", method, err)
 		}
@@ -43,6 +43,26 @@ func TestAuthorizeIPC(t *testing.T) {
 	if err := Authorize("config.import_legacy", unknown); err == nil {
 		t.Error("import_legacy must fail closed when client is unknown")
 	}
+	// Scan Again takes no client data and overlays the saved choices
+	// the engine already holds, so an identified local user may ask
+	// for it from the unelevated tray; an unknown caller may not.
+	if err := Authorize("printers.rescan", user); err != nil {
+		t.Errorf("rescan must allow identified non-admin: %v", err)
+	}
+	if err := Authorize("printers.rescan", admin); err != nil {
+		t.Errorf("rescan must allow admin: %v", err)
+	}
+	if err := Authorize("printers.rescan", unknown); err == nil {
+		t.Error("rescan must fail closed when client is unknown")
+	}
+}
+
+func TestNilClientCallDoesNotPanic(t *testing.T) {
+	var client *Client
+	if err := client.Call("status", nil, nil); err == nil {
+		t.Fatal("nil client call succeeded")
+	}
+	client.Close() // must not panic
 }
 
 func TestReadLineCapsUnboundedLine(t *testing.T) {

@@ -26,7 +26,19 @@ ships without notes.
   offers to install or start the service; when the service appears,
   sharing hands over to it automatically.
 
+### Changed
+
+- Very large pages are no longer rejected as oversized as soon: the
+  decoded-page limit rose from 50 million pixels to 67,108,864 pixels
+  (256 MiB of RGBA), for raster, image and PDF jobs alike.
+
 ### Fixed
+
+- Thermal label printers: a full-bleed 100x150mm or 4x6in page now
+  prints at 1:1 instead of shrinking by the printable margins, a
+  leftover driver scaling percentage is reset to 100%, 4x6in and
+  100x150mm requests select each other's form, and a PDF job that
+  names no media picks the printer form matching its first page.
 
 - The installer now adds a Start Menu shortcut, so OpenPrintCast appears in
   Windows Search, plus an uninstall shortcut and an optional desktop icon.

@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "Impossible de configurer le service OpenPrintCast.",
   "admin_prompt_cancelled": "L'invite administrateur a été annulée.",
   "service_disconnected": "Service déconnecté",
-  "standalone_sharing": "Partage depuis cette application. Installez le service pour partager les imprimantes avant toute connexion."
+  "standalone_sharing": "Partage depuis cette application. Installez le service pour partager les imprimantes avant toute connexion.",
+  "this_app_can_t_reach_the_service": "Cette application ne peut pas joindre le service OpenPrintCast, elle ne peut donc ni afficher ni modifier le partage.",
+  "clearing_finished_jobs_needs_administrator": "Effacer les tâches terminées nécessite les droits d’administrateur. Exécutez OpenPrintCast en tant qu’administrateur.",
+  "couldn_t_clear_the_finished_jobs": "Impossible d’effacer les tâches terminées. Elles sont toujours affichées.",
+  "restoring_finished_jobs_needs_administrator": "Restaurer les tâches terminées nécessite les droits d’administrateur. Exécutez OpenPrintCast en tant qu’administrateur.",
+  "couldn_t_restore_the_finished_jobs": "Impossible de restaurer les tâches terminées."
 }

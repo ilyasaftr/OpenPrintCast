@@ -400,3 +400,29 @@ func TestMainHandlesTheCommandLineBeforeTheLock(t *testing.T) {
 		t.Fatalf("runCommandLine at %d, lock at %d: the command line must come first", command, lock)
 	}
 }
+
+// While disconnected, the last snapshot's listening state is stale and
+// must not feed the checker: the answer is unknown, never OK.
+func TestNetCheckDisconnectedIsUnknownNotOK(t *testing.T) {
+	rig := newNetRig(t, okVerdict)
+	rig.app.serviceListen = ipc.ListenStatus{Attempted: true, Listening: true, Addr: "[::]:631"}
+	rig.app.client.connected.Store(false)
+	if got := rig.app.serviceReachListen(); got.Attempted || got.Listening {
+		t.Fatalf("stale listen state reported while disconnected: %+v", got)
+	}
+	if !rig.app.requestNetCheck(t0, false) {
+		t.Fatal("check did not start")
+	}
+	// The rig runs checks inline; reveal the result.
+	rig.app.network().state.Tick(t0.Add(time.Hour))
+	res := rig.app.network().state.Result()
+	if res.State != reach.StateUnknown || res.Detail != "service disconnected" || res.Problem() {
+		t.Fatalf("disconnected check = %v, want unknown/service disconnected", res)
+	}
+	if rig.checker.calls != 0 {
+		t.Fatalf("checker ran %d times on stale state", rig.checker.calls)
+	}
+	if rig.app.serverLine() != "service disconnected" {
+		t.Fatalf("serverLine = %q", rig.app.serverLine())
+	}
+}

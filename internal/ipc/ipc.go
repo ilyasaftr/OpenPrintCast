@@ -205,11 +205,17 @@ type ClientInfo struct {
 func MethodAdmin(method string) bool {
 	switch method {
 	case "status", "printers", "jobs", "config.get", "jobs.cancel", "events",
-		"config.import_legacy":
+		"config.import_legacy", "printers.rescan":
 		// config.import_legacy mutates, but the tray performing it is
 		// the original, unelevated user by design; the engine's
 		// one-shot pending gate is its authorization, and Authorize
 		// still requires an identified local client for it.
+		// printers.rescan takes no client data: it re-enumerates the
+		// spooler and overlays the saved choices the engine already
+		// holds, so an identified local user may ask for it (Scan
+		// Again from the unelevated tray); Authorize still requires
+		// an identified client, so an unknown caller cannot make the
+		// service churn discovery and persistence.
 		return false
 	default:
 		return true
@@ -220,9 +226,9 @@ func MethodAdmin(method string) bool {
 // platform cannot identify the client (Known=false), mutating calls are
 // refused: fail closed, never silently allow.
 func Authorize(method string, client ClientInfo) error {
-	if method == "config.import_legacy" && !client.Known {
+	if (method == "config.import_legacy" || method == "printers.rescan") && !client.Known {
 		return &Error{Code: "unauthorized",
-			Message: "the legacy settings import needs an identified local client"}
+			Message: "this change needs an identified local client"}
 	}
 	if !MethodAdmin(method) {
 		return nil
@@ -387,6 +393,11 @@ func Dial(timeout time.Duration) (*Client, error) {
 
 // call sends one request and decodes the result into out (may be nil).
 func (c *Client) Call(method string, params, out any) error {
+	if c == nil {
+		// A typed nil must never panic the tray: a disconnected
+		// startup holds no client, and the reconnect path replaces it.
+		return ErrUnavailable
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dead.Load() {
@@ -445,6 +456,9 @@ func (c *Client) invalidate() {
 }
 
 func (c *Client) Close() {
+	if c == nil {
+		return
+	}
 	c.dead.Store(true)
 	c.conn.Close()
 }

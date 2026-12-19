@@ -32,6 +32,7 @@ func TestVirtualPrintersHiddenUnlessSharedOrRequested(t *testing.T) {
 func TestFolderSharingPublishesSeparateDestination(t *testing.T) {
 	app := newTestApp(t)
 	app.cfg.FolderPath = t.TempDir()
+	fakeEngineOf(app).cfg.FolderPath = app.cfg.FolderPath // chosen earlier, already persisted
 	tt := ui.NewTester(app.view, 860, 620)
 	if err := tt.Click("Share Print to Folder"); err != nil {
 		t.Fatal(err)

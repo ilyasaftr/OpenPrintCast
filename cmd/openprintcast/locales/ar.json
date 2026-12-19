@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "تعذّر إعداد خدمة OpenPrintCast.",
   "admin_prompt_cancelled": "تم إلغاء مطالبة المسؤول.",
   "service_disconnected": "انقطع الاتصال بالخدمة",
-  "standalone_sharing": "تتم المشاركة من هذا التطبيق. ثبّت الخدمة لمشاركة الطابعات قبل تسجيل دخول أي شخص."
+  "standalone_sharing": "تتم المشاركة من هذا التطبيق. ثبّت الخدمة لمشاركة الطابعات قبل تسجيل دخول أي شخص.",
+  "this_app_can_t_reach_the_service": "لا يستطيع هذا التطبيق الوصول إلى خدمة OpenPrintCast، لذلك لا يمكنه عرض المشاركة أو تغييرها.",
+  "clearing_finished_jobs_needs_administrator": "يتطلب مسح المهام المنتهية حقوق المسؤول. شغّل OpenPrintCast كمسؤول.",
+  "couldn_t_clear_the_finished_jobs": "تعذّر مسح المهام المنتهية. ما تزال مدرجة.",
+  "restoring_finished_jobs_needs_administrator": "تتطلب استعادة المهام المنتهية حقوق المسؤول. شغّل OpenPrintCast كمسؤول.",
+  "couldn_t_restore_the_finished_jobs": "تعذّرت استعادة المهام المنتهية."
 }

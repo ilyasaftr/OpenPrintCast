@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "OpenPrintCast サービスを設定できませんでした。",
   "admin_prompt_cancelled": "管理者プロンプトがキャンセルされました。",
   "service_disconnected": "サービスが切断されました",
-  "standalone_sharing": "このアプリから共有しています。サインイン前にも共有するにはサービスをインストールしてください。"
+  "standalone_sharing": "このアプリから共有しています。サインイン前にも共有するにはサービスをインストールしてください。",
+  "this_app_can_t_reach_the_service": "このアプリは OpenPrintCast サービスに接続できないため、共有の表示や変更ができません。",
+  "clearing_finished_jobs_needs_administrator": "完了したジョブの消去には管理者権限が必要です。OpenPrintCast を管理者として実行してください。",
+  "couldn_t_clear_the_finished_jobs": "完了したジョブを消去できませんでした。一覧に残っています。",
+  "restoring_finished_jobs_needs_administrator": "完了したジョブの復元には管理者権限が必要です。OpenPrintCast を管理者として実行してください。",
+  "couldn_t_restore_the_finished_jobs": "完了したジョブを復元できませんでした。"
 }

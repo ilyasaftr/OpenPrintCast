@@ -7,10 +7,18 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// folderSettingsChanged applies a change to the Print to Folder settings:
-// it saves them, re-publishes the destination and refreshes the tray tip.
-func (a *bridgeApp) folderSettingsChanged() {
-	a.persistSettings()
+// folderEnabledChanged applies the Print to Folder switch: it saves
+// that field, re-publishes the destination and refreshes the tray tip.
+func (a *bridgeApp) folderEnabledChanged() {
+	a.persistConfigPatch(configPatch{FolderEnabled: &a.cfg.FolderEnabled})
+	a.publishPrinters()
+	a.syncTray()
+}
+
+// folderPathChanged applies a newly chosen folder the same way,
+// sending only the path.
+func (a *bridgeApp) folderPathChanged() {
+	a.persistConfigPatch(configPatch{FolderPath: &a.cfg.FolderPath})
 	a.publishPrinters()
 	a.syncTray()
 }
@@ -32,7 +40,7 @@ func (a *bridgeApp) chooseFolder() {
 		}
 		mygo.RunOnMain(func() {
 			a.cfg.FolderPath = path
-			a.folderSettingsChanged()
+			a.folderPathChanged()
 			a.invalidateWindow()
 		})
 	}()

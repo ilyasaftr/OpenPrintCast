@@ -18,6 +18,7 @@ const (
 	dmPaperSize    = 0x2
 	dmPaperLength  = 0x4
 	dmPaperWidth   = 0x8
+	dmScale        = 0x10
 	dmCopies       = 0x100
 	dmPrintQuality = 0x400
 	dmColor        = 0x800
@@ -81,6 +82,7 @@ type devModeRequest struct {
 	duplex      int16
 	paperID     int
 	color       bool
+	scale       bool
 	quality     int16
 	orientation int16
 }
@@ -91,6 +93,7 @@ func (r devModeRequest) honoredBy(mode *printerDevMode) bool {
 		(r.duplex == 0 || (mode.fields&dmDuplex != 0 && mode.duplex == r.duplex)) &&
 		(r.paperID == 0 || (mode.fields&dmPaperSize != 0 && int(mode.paperSize) == r.paperID)) &&
 		(!r.color || (mode.fields&dmColor != 0 && mode.color == 2)) &&
+		(!r.scale || (mode.fields&dmScale != 0 && mode.scale == 100)) &&
 		(r.quality == 0 || (mode.fields&dmPrintQuality != 0 && mode.printQuality == r.quality)) &&
 		(r.orientation == 0 || (mode.fields&dmOrientation != 0 && mode.orientation == r.orientation))
 }
@@ -106,6 +109,12 @@ func applyDevModeOptions(printer string, mode *printerDevMode, options core.Prin
 	}
 	if request.copies {
 		mode.copies = 1
+	}
+	// A leftover driver scaling percentage would shrink (or enlarge)
+	// every page, labels included; jobs are rendered at final size.
+	if mode.fields&dmScale != 0 {
+		mode.scale = 100
+		request.scale = true
 	}
 	duplex, err := selectDevModeDuplex(printer, mode, options.Sides)
 	if err != nil {

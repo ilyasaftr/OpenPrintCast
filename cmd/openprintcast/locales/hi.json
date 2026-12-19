@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "OpenPrintCast सेवा सेट अप नहीं हो सकी।",
   "admin_prompt_cancelled": "प्रशासक प्रॉम्प्ट रद्द कर दिया गया।",
   "service_disconnected": "सेवा डिस्कनेक्ट हो गई",
-  "standalone_sharing": "इस ऐप से साझा किया जा रहा है। किसी के साइन इन करने से पहले प्रिंटर साझा करने के लिए सेवा इंस्टॉल करें।"
+  "standalone_sharing": "इस ऐप से साझा किया जा रहा है। किसी के साइन इन करने से पहले प्रिंटर साझा करने के लिए सेवा इंस्टॉल करें।",
+  "this_app_can_t_reach_the_service": "यह ऐप OpenPrintCast सेवा तक नहीं पहुँच पा रहा है, इसलिए यह साझाकरण दिखा या बदल नहीं सकता।",
+  "clearing_finished_jobs_needs_administrator": "पूरे हुए कार्य साफ़ करने के लिए व्यवस्थापक अधिकार चाहिए। OpenPrintCast को व्यवस्थापक के रूप में चलाएँ।",
+  "couldn_t_clear_the_finished_jobs": "पूरे हुए कार्य साफ़ नहीं हो सके। वे अभी भी सूची में हैं।",
+  "restoring_finished_jobs_needs_administrator": "पूरे हुए कार्य बहाल करने के लिए व्यवस्थापक अधिकार चाहिए। OpenPrintCast को व्यवस्थापक के रूप में चलाएँ।",
+  "couldn_t_restore_the_finished_jobs": "पूरे हुए कार्य बहाल नहीं हो सके।"
 }

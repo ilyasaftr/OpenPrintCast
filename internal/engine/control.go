@@ -179,17 +179,6 @@ func (e *Engine) ApplyConfigPatch(patch ipc.ConfigPatch) error {
 	if setter, ok := e.backend.(RenderSettingsSetter); ok {
 		setter.SetRenderSettings(RenderSettingsFrom(*cfg))
 	}
-	if patch.Printers != nil {
-		byName := make(map[string]core.PrinterEntry, len(patch.Printers))
-		for _, entry := range patch.Printers {
-			byName[WindowsNameKey(entry.WindowsName)] = entry
-		}
-		for i := range e.printers {
-			if entry, ok := byName[WindowsNameKey(e.printers[i].WindowsName)]; ok {
-				OverlaySaved(&e.printers[i], entry)
-			}
-		}
-	}
 	e.publishPrintersLocked()
 	persistErr := e.persistPrintersLocked()
 	e.emit(ipc.Event{Event: "config"})
@@ -247,8 +236,11 @@ func (e *Engine) CancelJob(id string) bool {
 }
 
 // clearFinishedJobs drops finished jobs from the log and stored history,
-// returning what was dropped so a client can offer Undo.
-func (e *Engine) ClearFinishedJobs() ([]core.JobEntry, error) {
+// returning the receipt of what was dropped — entries with their
+// original predecessors — so a client can offer an Undo that restores
+// the original order, including jobs that finished after the client's
+// last snapshot.
+func (e *Engine) ClearFinishedJobs() (core.ClearedJobs, error) {
 	cleared := e.shared.Jobs.TakeFinished()
 	var historyErr error
 	if e.history != nil {
@@ -257,37 +249,24 @@ func (e *Engine) ClearFinishedJobs() ([]core.JobEntry, error) {
 			slog.Default().With("component", "history").Warn("could not erase job history", "err", historyErr)
 		}
 	}
-	entries := cleared.Entries()
-	if entries == nil {
-		entries = []core.JobEntry{}
-	}
 	e.emit(ipc.Event{Event: "jobs"})
-	return entries, historyErr
+	return cleared, historyErr
 }
 
-// reinstateJobs puts cleared jobs back (Undo of Clear Finished).
-func (e *Engine) ReinstateJobs(entries []core.JobEntry) error {
-	e.shared.Jobs.Reinstate(ClearedFromEntries(entries))
+// reinstateJobs puts cleared jobs back (Undo of Clear Finished) at
+// their original positions, reporting how many were added. Ids already
+// present are skipped, so a repeated Undo is a no-op.
+func (e *Engine) ReinstateJobs(cleared core.ClearedJobs) (int, error) {
+	restored := e.shared.Jobs.Reinstate(cleared)
 	var historyErr error
 	if e.history != nil {
-		historyErr = e.history.Restore(entries)
+		historyErr = e.history.Restore(cleared.Entries())
 		if historyErr != nil {
 			slog.Default().With("component", "history").Warn("could not restore job history", "err", historyErr)
 		}
 	}
 	e.emit(ipc.Event{Event: "jobs"})
-	return historyErr
-}
-
-// ClearedFromEntries rebuilds a ClearedJobs from plain entries. The
-// original positions are lost over IPC, so restored jobs append in
-// order; ids already present are skipped by Reinstate.
-func ClearedFromEntries(entries []core.JobEntry) core.ClearedJobs {
-	log := &core.JobLog{}
-	for _, entry := range entries {
-		log.Push(entry)
-	}
-	return log.TakeFinished()
+	return restored, historyErr
 }
 
 // clearImportPendingLocked ends the one-shot legacy import window:
@@ -456,17 +435,21 @@ func (e *Engine) Call(method string, params json.RawMessage) (any, error) {
 		}
 		return map[string]bool{"cancelled": true}, nil
 	case "jobs.clear_finished":
-		entries, historyErr := e.ClearFinishedJobs()
-		return map[string]any{"jobs": entries, "history_error": errText(historyErr)}, nil
+		cleared, historyErr := e.ClearFinishedJobs()
+		items := cleared.Items()
+		if items == nil {
+			items = []core.ClearedJob{}
+		}
+		return map[string]any{"jobs": items, "history_error": errText(historyErr)}, nil
 	case "jobs.reinstate":
 		var p struct {
-			Jobs []core.JobEntry `json:"jobs"`
+			Jobs []core.ClearedJob `json:"jobs"`
 		}
 		if err := decode(&p); err != nil {
 			return nil, err
 		}
-		historyErr := e.ReinstateJobs(p.Jobs)
-		return map[string]any{"restored": true, "history_error": errText(historyErr)}, nil
+		restored, historyErr := e.ReinstateJobs(core.ClearedJobsFromItems(p.Jobs))
+		return map[string]any{"restored": restored, "history_error": errText(historyErr)}, nil
 	default:
 		return nil, &ipc.Error{Code: "bad_request", Message: "unknown method " + method}
 	}

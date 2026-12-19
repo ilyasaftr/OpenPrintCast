@@ -133,14 +133,29 @@ func (l *JobLog) Cancel(id string) error {
 // ClearedJobs is what TakeFinished removed from a JobLog: the finished
 // entries and where each sat, enough for Reinstate to put them back.
 type ClearedJobs struct {
-	items []clearedJob
+	items []ClearedJob
 }
 
-// clearedJob is one removed entry and the id of the entry that preceded it
-// in the log ("" when it was the oldest).
-type clearedJob struct {
-	entry JobEntry
-	after string
+// ClearedJob is one removed entry and the id of the entry that preceded
+// it in the log ("" when it was the oldest). It is the wire form of an
+// Undo receipt: the predecessor id is what lets a later Reinstate — in
+// this process or, over IPC, in the engine — restore the original
+// order around jobs that stayed.
+type ClearedJob struct {
+	Entry JobEntry `json:"entry"`
+	After string   `json:"after,omitempty"`
+}
+
+// Items returns the receipt in wire form, oldest first.
+func (c ClearedJobs) Items() []ClearedJob {
+	out := make([]ClearedJob, len(c.items))
+	copy(out, c.items)
+	return out
+}
+
+// ClearedJobsFromItems rebuilds a receipt from its wire form.
+func ClearedJobsFromItems(items []ClearedJob) ClearedJobs {
+	return ClearedJobs{items: append([]ClearedJob(nil), items...)}
 }
 
 // Len is how many jobs were removed.
@@ -150,7 +165,7 @@ func (c ClearedJobs) Len() int { return len(c.items) }
 func (c ClearedJobs) Entries() []JobEntry {
 	out := make([]JobEntry, len(c.items))
 	for i, it := range c.items {
-		out[i] = it.entry
+		out[i] = it.Entry
 	}
 	return out
 }
@@ -165,7 +180,7 @@ func (l *JobLog) TakeFinished() ClearedJobs {
 	prev := ""
 	for _, e := range l.entries {
 		if e.Status.Finished() {
-			cleared.items = append(cleared.items, clearedJob{entry: e, after: prev})
+			cleared.items = append(cleared.items, ClearedJob{Entry: e, After: prev})
 		} else {
 			kept = append(kept, e)
 		}
@@ -179,6 +194,28 @@ func (l *JobLog) TakeFinished() ClearedJobs {
 // ClearFinished drops every finished job, returning how many were removed.
 func (l *JobLog) ClearFinished() int { return l.TakeFinished().Len() }
 
+// RemoveIDs drops the entries with the given ids, reporting how many
+// were present. The tray uses it to reconcile its mirror with the
+// engine's Clear Finished receipt: exactly the jobs the engine removed
+// leave the mirror, no more (a job that finished locally since the
+// last snapshot but was not in the receipt stays until the next one).
+func (l *JobLog) RemoveIDs(ids map[string]bool) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	kept := l.entries[:0]
+	removed := 0
+	for _, e := range l.entries {
+		if ids[e.ID] {
+			removed++
+		} else {
+			kept = append(kept, e)
+		}
+	}
+	clear(l.entries[len(kept):])
+	l.entries = kept
+	return removed
+}
+
 // Reinstate puts jobs removed by TakeFinished back where they were: each
 // right after the entry that preceded it (older jobs first when that entry
 // is gone, such as evicted by the cap), then the newest MaxLogEntries are
@@ -190,11 +227,11 @@ func (l *JobLog) Reinstate(cleared ClearedJobs) int {
 	defer l.mu.Unlock()
 	added := 0
 	for _, it := range cleared.items {
-		if l.indexOf(it.entry.ID) >= 0 {
+		if l.indexOf(it.Entry.ID) >= 0 {
 			continue
 		}
-		at := l.indexOf(it.after) + 1 // an unknown or empty predecessor gives 0
-		l.entries = slices.Insert(l.entries, at, it.entry)
+		at := l.indexOf(it.After) + 1 // an unknown or empty predecessor gives 0
+		l.entries = slices.Insert(l.entries, at, it.Entry)
 		added++
 	}
 	if len(l.entries) > MaxLogEntries {

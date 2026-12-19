@@ -3,40 +3,27 @@ package ipc
 import (
 	"fmt"
 	"strings"
-
-	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
 // ConfigPatch is the subset of settings a client may change on the
-// engine. Pointer fields distinguish "leave alone" from "set to zero".
-// UI-only settings (language, last tab, update choices) are deliberately
-// absent: they belong to the tray user's profile, not the machine.
+// engine. Pointer fields distinguish "leave alone" from "set to zero",
+// and clients send only the fields they changed: a whole-config patch
+// would replay stale cached values over another client's newer
+// choices. UI-only settings (language, last tab, update choices) and
+// printer entries are deliberately absent: the first belong to the
+// tray user's profile, not the machine, and printers change one at a
+// time through printers.set.
 type ConfigPatch struct {
-	MaxRenderDPI        *int                `json:"max_render_dpi,omitempty"`
-	ReversePageOrder    *bool               `json:"reverse_page_order,omitempty"`
-	AutoRotateToFit     *bool               `json:"auto_rotate_to_fit,omitempty"`
-	ShowVirtualPrinters *bool               `json:"show_virtual_printers,omitempty"`
-	FolderEnabled       *bool               `json:"folder_enabled,omitempty"`
-	FolderPath          *string             `json:"folder_path,omitempty"`
-	NotifyOnFailure     *bool               `json:"notify_on_failure,omitempty"`
-	VerboseLogging      *bool               `json:"verbose_logging,omitempty"`
-	KeepJobHistory      *bool               `json:"keep_job_history,omitempty"`
-	ReadSupplyLevels    *bool               `json:"read_supply_levels,omitempty"`
-	Printers            []core.PrinterEntry `json:"printers,omitempty"`
-}
-
-// PatchFromConfig builds the patch that carries cfg's engine-owned
-// settings; the tray sends it when a settings save happens in client
-// mode.
-func PatchFromConfig(cfg core.AppConfig) ConfigPatch {
-	return ConfigPatch{
-		MaxRenderDPI: &cfg.MaxRenderDPI, ReversePageOrder: &cfg.ReversePageOrder,
-		AutoRotateToFit: &cfg.AutoRotateToFit, ShowVirtualPrinters: &cfg.ShowVirtualPrinters,
-		FolderEnabled: &cfg.FolderEnabled, FolderPath: &cfg.FolderPath,
-		NotifyOnFailure: &cfg.NotifyOnFailure, VerboseLogging: &cfg.VerboseLogging,
-		KeepJobHistory: &cfg.KeepJobHistory, ReadSupplyLevels: &cfg.ReadSupplyLevels,
-		Printers: cfg.Printers,
-	}
+	MaxRenderDPI        *int    `json:"max_render_dpi,omitempty"`
+	ReversePageOrder    *bool   `json:"reverse_page_order,omitempty"`
+	AutoRotateToFit     *bool   `json:"auto_rotate_to_fit,omitempty"`
+	ShowVirtualPrinters *bool   `json:"show_virtual_printers,omitempty"`
+	FolderEnabled       *bool   `json:"folder_enabled,omitempty"`
+	FolderPath          *string `json:"folder_path,omitempty"`
+	NotifyOnFailure     *bool   `json:"notify_on_failure,omitempty"`
+	VerboseLogging      *bool   `json:"verbose_logging,omitempty"`
+	KeepJobHistory      *bool   `json:"keep_job_history,omitempty"`
+	ReadSupplyLevels    *bool   `json:"read_supply_levels,omitempty"`
 }
 
 func PatchForKey(key, value string) (ConfigPatch, error) {

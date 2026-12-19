@@ -143,3 +143,63 @@ func TestCUPSFullSizeRaster(t *testing.T) {
 		})
 	}
 }
+
+// The decoded-page budget is 256 MiB of RGBA: exactly 67,108,864
+// pixels is accepted by the URF and PWG header checks, one pixel more
+// is rejected before any allocation.
+func TestRasterHeaderPixelBudgetBoundary(t *testing.T) {
+	if maxRasterPixels != 67_108_864 {
+		t.Fatalf("maxRasterPixels = %d, want 67108864 (256 MiB / 4 bytes)", maxRasterPixels)
+	}
+	urf := func(width, height uint32) []byte {
+		h := make([]byte, 32)
+		h[0] = 8 // 8-bit grayscale
+		binary.BigEndian.PutUint32(h[12:16], width)
+		binary.BigEndian.PutUint32(h[16:20], height)
+		binary.BigEndian.PutUint32(h[20:24], 300)
+		return h
+	}
+	pwg := func(width, height uint32) []byte {
+		h := make([]byte, 1796)
+		put := func(i int, v uint32) { binary.BigEndian.PutUint32(h[i:i+4], v) }
+		put(276, 300)
+		put(280, 300)
+		put(372, width)
+		put(376, height)
+		put(384, 8)     // bits per color
+		put(388, 8)     // bits per pixel
+		put(392, width) // row stride, one channel
+		return h
+	}
+	for _, tc := range []struct {
+		name string
+		mime string
+		make func(uint32, uint32) []byte
+	}{
+		{"urf", "image/urf", urf},
+		{"pwg", "image/pwg-raster", pwg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := readRasterHeader(tc.make(8192, 8192), 0, tc.mime); err != nil {
+				t.Fatalf("8192x8192 = %d pixels rejected: %v", 8192*8192, err)
+			}
+			if _, _, err := readRasterHeader(tc.make(67_108_865, 1), 0, tc.mime); err == nil {
+				t.Fatal("67,108,865 pixels accepted, want rejection")
+			}
+			if _, _, err := readRasterHeader(tc.make(8192, 8193), 0, tc.mime); err == nil {
+				t.Fatal("8192x8193 accepted, want rejection")
+			}
+		})
+	}
+	if !withinPixelBudget(8192, 8192) || withinPixelBudget(67_108_865, 1) {
+		t.Fatal("image pixel budget boundary is off")
+	}
+	// PDF rasterization scales down to the same budget, not below it:
+	// a page that fits the new budget renders at full size.
+	if w, h, ok := pageRenderSize(8192, 8192, 300, 300, 1200); !ok || w != 8192 || h != 8192 {
+		t.Fatalf("pageRenderSize at the budget = %dx%d ok=%t", w, h, ok)
+	}
+	if w, h, ok := pageRenderSize(16384, 16384, 300, 300, 1200); !ok || int64(w)*int64(h) > maxRasterPixels {
+		t.Fatalf("pageRenderSize over the budget = %dx%d ok=%t", w, h, ok)
+	}
+}

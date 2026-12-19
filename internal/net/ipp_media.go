@@ -15,6 +15,11 @@ const (
 	// mediaSizeTolerance is how far (hundredths of a mm) a driver size may
 	// stray from a standard size and still take its name.
 	mediaSizeTolerance = 100
+	// mediaMatchTolerance is how far a requested size may stray from a
+	// driver form and still select it. Thermal labels are sold as both
+	// 100x150mm and 4x6in (101.6x152.4mm), 2.4mm apart on the long
+	// side; 3mm bridges that without reaching A6 (105x148mm).
+	mediaMatchTolerance = 300
 )
 
 type mediaChoice struct {
@@ -30,6 +35,8 @@ var standardMediaSizes = []mediaChoice{
 	{name: "iso_a6_105x148mm", width: 10500, height: 14800},
 	{name: "na_letter_8.5x11in", width: 21590, height: 27940},
 	{name: "na_legal_8.5x14in", width: 21590, height: 35560},
+	{name: "na_index-4x6_4x6in", width: 10160, height: 15240},
+	{name: "om_label-100x150_100x150mm", width: 10000, height: 15000},
 }
 
 func namedMedia(width, height int) mediaChoice {
@@ -101,10 +108,20 @@ func mediaChoices(shared *SharedState, printer core.PrinterInfo) (core.MediaDeta
 		seen[first.name] = true
 	}
 	for _, choice := range supportedMediaChoices(capabilitySource(shared, printer), printer) {
-		if !seen[choice.name] {
-			choices = append(choices, choice)
-			seen[choice.name] = true
+		if seen[choice.name] {
+			// The default choice carries no PaperID of its own; merge
+			// the same-size form's so selecting the default media
+			// explicitly still pins the form in DEVMODE instead of
+			// leaving whatever form the printer happens to be on.
+			for i := range choices {
+				if choices[i].name == choice.name && choices[i].paper == 0 {
+					choices[i].paper = choice.paper
+				}
+			}
+			continue
 		}
+		choices = append(choices, choice)
+		seen[choice.name] = true
 	}
 	return info, choices
 }
@@ -156,7 +173,10 @@ func mediaAttrs(shared *SharedState, printer core.PrinterInfo) goipp.Attributes 
 	if slices.ContainsFunc(margins, func(m mediaMargin) bool { return m.value < 0 }) {
 		return nil
 	}
-	hasDefault := first.paper == 0
+	// The first choice is the driver default when default details were
+	// reported; its PaperID may since have been merged from the
+	// same-size supported form, so paper alone no longer says so.
+	hasDefault := info.Width > 0 && info.Height > 0
 	col := mediaCollection(first)
 	attrs := mediaSupportedAttrs(first, margins)
 	attrs = append(attrs, mediaDefaultAttrs(first, col, hasDefault)...)

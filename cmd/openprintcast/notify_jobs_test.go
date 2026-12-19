@@ -71,6 +71,10 @@ func TestAnnouncerWordsAndFiltersNotices(t *testing.T) {
 		{"printing", job(core.JobPrinting, "printer-epson", "invoice.pdf", ""), true, false, nil},
 		{"disabled", job(core.JobFailed, "printer-epson", "invoice.pdf", "x"), false, false, nil},
 		{"paused", job(core.JobFailed, "printer-epson", "invoice.pdf", "x"), true, true, nil},
+		// The pause was made elsewhere and this tray's flag has not
+		// caught up: the job's own reason still identifies the
+		// expected rejection.
+		{"pause rejection, stale flag", job(core.JobFailed, "printer-epson", "invoice.pdf", core.ReasonSharingPaused), true, false, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

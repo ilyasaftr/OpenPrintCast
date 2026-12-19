@@ -254,6 +254,7 @@ func TestVirtualOverrideSurvivesRescan(t *testing.T) {
 	fakeEngineOf(app).rescan = seedPrinters(realWorldBackend(), "PC")
 	yes := true
 	app.cfg.Printers = []core.PrinterEntry{{WindowsName: "Brother HL-L2350DW series", Enabled: true, VirtualOverride: &yes}}
+	fakeEngineOf(app).cfg.Printers = app.cfg.Printers
 	app.rescanPrinters()
 	app.rescanPrinters()
 	brother := printerByName(t, app.printers, "Brother HL-L2350DW series")
@@ -282,6 +283,7 @@ func TestVisibilityAndTrayFollowEffectiveVirtual(t *testing.T) {
 		{WindowsName: "Brother HL-L2350DW series", Enabled: false, VirtualOverride: &yes},
 		{WindowsName: "Microsoft Print to PDF", Enabled: false, VirtualOverride: &no},
 	}
+	fakeEngineOf(app).cfg.Printers = app.cfg.Printers
 	app.rescanPrinters()
 	brother := printerByName(t, app.printers, "Brother HL-L2350DW series")
 	pdf := printerByName(t, app.printers, "Microsoft Print to PDF")
@@ -344,7 +346,7 @@ func TestFolderDestinationKeepsItsIdentityFromAnOldConfig(t *testing.T) {
 	if pdf := printerByName(t, app.printers, "Microsoft Print to PDF"); pdf.Location != "Desk" || !pdf.Enabled {
 		t.Fatalf("the PDF printer's saved entry changed: %+v", pdf)
 	}
-	app.persistPrinters()
+	app.persistPrinter("Microsoft Print to PDF")
 	if saved := app.cfg; !saved.FolderEnabled || saved.FolderPath != folder {
 		t.Fatalf("folder settings lost: %+v", saved)
 	}

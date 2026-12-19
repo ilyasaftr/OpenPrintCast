@@ -339,7 +339,7 @@ func cliPrinterReports(env cliEnv) []printerReport {
 	}
 	paths := env.paths(true)
 	cfg := loadConfig(paths.Config)
-	backend := localOnlyBackend{Backend: env.backend()}
+	backend := newLocalOnlyBackend(env.backend())
 	printers := discoverPrinters(backend, env.host(), cfg.Printers)
 	if folder, ok := folderPrinterFor(cfg, env.host()); ok {
 		printers = append(printers, folder)

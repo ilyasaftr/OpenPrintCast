@@ -34,7 +34,7 @@ func newTestApp(t *testing.T) *bridgeApp {
 	cfg.ShowVirtualPrinters = true
 	shared := bridgenet.NewSharedState(printers, jobs)
 	storePath := filepath.Join(t.TempDir(), "config.json")
-	fake := &fakeEngine{cfg: cfg, path: storePath}
+	fake := &fakeEngine{cfg: cfg, path: storePath, jobs: jobs}
 	client := &trayClient{ipc: fake, mode: "service"}
 	client.connected.Store(true)
 	return &bridgeApp{

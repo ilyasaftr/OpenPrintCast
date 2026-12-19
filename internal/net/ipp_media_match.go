@@ -18,7 +18,37 @@ func mediaChoiceForName(attr goipp.Attribute, shared *SharedState, printer core.
 			return choice, true
 		}
 	}
+	// A standard name the driver does not use verbatim can still select
+	// the nearest form: a client asking for 4x6in labels gets the
+	// printer's 100x150mm form, and vice versa.
+	for _, size := range standardMediaSizes {
+		if attr.Values[0].V.String() == size.name {
+			return nearestMediaChoice(choices, size.width, size.height)
+		}
+	}
 	return mediaChoice{}, false
+}
+
+// nearestMediaChoice returns the choice nearest to a width x height
+// request (hundredths of a mm) within mediaMatchTolerance per side,
+// ignoring orientation.
+func nearestMediaChoice(choices []mediaChoice, width, height int) (mediaChoice, bool) {
+	if width > height {
+		width, height = height, width
+	}
+	var best mediaChoice
+	bestDiff := mediaMatchTolerance + 1
+	for _, choice := range choices {
+		w, h := choice.width, choice.height
+		if w > h {
+			w, h = h, w
+		}
+		diff := max(absInt(w-width), absInt(h-height))
+		if diff <= mediaMatchTolerance && diff < bestDiff {
+			best, bestDiff = choice, diff
+		}
+	}
+	return best, bestDiff <= mediaMatchTolerance
 }
 
 func mediaChoiceForCollection(attr goipp.Attribute, shared *SharedState, printer core.PrinterInfo) (mediaChoice, bool) {
@@ -35,7 +65,70 @@ func mediaChoiceForCollection(attr goipp.Attribute, shared *SharedState, printer
 			return choice, true
 		}
 	}
-	return mediaChoice{}, false
+	// Nearest-form fallback for a requested size no form matches
+	// exactly (100x150mm requested, 4x6in loaded, or the reverse).
+	// Other members must still be ones this printer understands.
+	width, height, ok := requestedMediaSize(requested)
+	if !ok {
+		return mediaChoice{}, false
+	}
+	choice, ok := nearestMediaChoice(choices, width, height)
+	if !ok {
+		return mediaChoice{}, false
+	}
+	// An exact-size form exists but the collection disagreed with it
+	// (a borderless margin request, say): that rejection stands, the
+	// fallback is only for sizes no form matches exactly.
+	cw, ch := choice.width, choice.height
+	if cw > ch {
+		cw, ch = ch, cw
+	}
+	rw, rh := width, height
+	if rw > rh {
+		rw, rh = rh, rw
+	}
+	if cw == rw && ch == rh {
+		return mediaChoice{}, false
+	}
+	for _, member := range requested {
+		if member.Name == "media-size" {
+			continue
+		}
+		if matches, _ := matchesMediaMember(member, choice); !matches &&
+			!isMediaMarginName(member.Name) {
+			return mediaChoice{}, false
+		}
+	}
+	return choice, true
+}
+
+func isMediaMarginName(name string) bool {
+	switch name {
+	case "media-left-margin", "media-right-margin", "media-top-margin", "media-bottom-margin":
+		return true
+	}
+	return false
+}
+
+// requestedMediaSize extracts a media-col's media-size dimensions.
+func requestedMediaSize(requested goipp.Collection) (width, height int, ok bool) {
+	for _, member := range requested {
+		if member.Name != "media-size" || len(member.Values) != 1 ||
+			member.Values[0].T != goipp.TagBeginCollection {
+			continue
+		}
+		size, isCollection := member.Values[0].V.(goipp.Collection)
+		if !isCollection {
+			return 0, 0, false
+		}
+		x, errX := strconv.Atoi(opAttrString(goipp.Attributes(size), "x-dimension"))
+		y, errY := strconv.Atoi(opAttrString(goipp.Attributes(size), "y-dimension"))
+		if errX != nil || errY != nil || x <= 0 || y <= 0 {
+			return 0, 0, false
+		}
+		return x, y, true
+	}
+	return 0, 0, false
 }
 
 // matchesMediaCollection accepts a requested media-col only when every

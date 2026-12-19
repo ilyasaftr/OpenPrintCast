@@ -10,7 +10,11 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
-const maxRasterPixels = 50_000_000
+// maxRasterPixels bounds one decoded page: 256 MiB of RGBA at 4 bytes
+// per pixel (256 * 1024 * 1024 / 4 = 67,108,864 pixels). Every path
+// that allocates decoded page pixels — URF/PWG raster, JPEG/PNG, PDF
+// rasterization — shares this budget.
+const maxRasterPixels = (256 << 20) / 4 // = 67,108,864
 
 type rasterPage struct {
 	width, height int

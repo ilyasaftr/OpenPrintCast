@@ -268,3 +268,62 @@ func TestDefaultMediaMatchesPrinter(t *testing.T) {
 		t.Fatal("only the Windows driver default should be advertised")
 	}
 }
+
+// labelSpooler is a thermal printer whose loaded form is 100x150mm.
+type labelSpooler struct{ *fakeSpooler }
+
+func (*labelSpooler) DefaultMedia(string) (int, int, bool) { return 10000, 15000, true }
+
+func (*labelSpooler) DefaultMediaDetails(string) (core.MediaDetails, bool) {
+	return core.MediaDetails{Width: 10000, Height: 15000, DPIX: 203, DPIY: 203}, true
+}
+
+func (*labelSpooler) SupportedMedia(string) []core.MediaSize {
+	return []core.MediaSize{
+		{Width: 10000, Height: 15000, PaperID: 300},
+		{Width: 21000, Height: 29700, PaperID: 9},
+	}
+}
+
+func TestLabelMediaSelection(t *testing.T) {
+	shared := testShared()
+	shared.SetSpooler(&labelSpooler{&fakeSpooler{}})
+	printer := testPrinter()
+
+	// The default choice merges the same-size form's PaperID, so
+	// selecting the default media pins the label form.
+	_, choices := mediaChoices(shared, printer)
+	if len(choices) == 0 || choices[0].paper != 300 {
+		t.Fatalf("default label choice = %+v, want PaperID 300 merged", choices)
+	}
+	if got := attrValues(t, mediaAttrs(shared, printer), "media-default"); !slices.Contains(got, "om_label-100x150_100x150mm") {
+		t.Fatalf("media-default = %v", got)
+	}
+
+	// 4x6in by name and by size both select the 100x150mm form.
+	for _, media := range []goipp.Attribute{
+		goipp.MakeAttr("media", goipp.TagKeyword, goipp.String("na_index-4x6_4x6in")),
+		goipp.MakeAttr("media", goipp.TagKeyword, goipp.String("om_label-100x150_100x150mm")),
+		goipp.MakeAttrCollection("media-col",
+			goipp.MakeAttrCollection("media-size",
+				goipp.MakeAttr("x-dimension", goipp.TagInteger, goipp.Integer(10160)),
+				goipp.MakeAttr("y-dimension", goipp.TagInteger, goipp.Integer(15240)))),
+	} {
+		req := goipp.NewRequest(ipp11, goipp.OpPrintJob, 1)
+		req.Job.Add(media)
+		if paper := selectedPaper(req, shared, printer); paper != 300 {
+			t.Fatalf("%s selected paper %d, want 300 (the 100x150 form)", media.Name, paper)
+		}
+	}
+
+	// A6 is a different sheet, not a label alias: it must not select
+	// the label form by tolerance.
+	req := goipp.NewRequest(ipp11, goipp.OpPrintJob, 1)
+	req.Job.Add(goipp.MakeAttr("media", goipp.TagKeyword, goipp.String("iso_a6_105x148mm")))
+	if paper := selectedPaper(req, shared, printer); paper != 0 {
+		t.Fatalf("A6 selected paper %d, want none", paper)
+	}
+	if _, ok := mediaChoiceForName(req.Job[0], shared, printer); ok {
+		t.Fatal("A6 matched a form by tolerance")
+	}
+}

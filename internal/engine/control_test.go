@@ -161,3 +161,40 @@ func TestPersistenceSuccessStillReportsSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Clear Finished and its Undo over the IPC protocol preserve job
+// positions: the receipt carries predecessors, so [f1 p1 f2] comes
+// back in that order, not [f1 f2 p1].
+func TestClearAndReinstateOverIPCProtocolPreserveOrder(t *testing.T) {
+	eng := testEngineWithPrinter(t, testDataPaths(t))
+	jobs := eng.shared.Jobs
+	jobs.Push(core.JobEntry{ID: "f1", Status: core.JobCompleted})
+	jobs.Push(core.JobEntry{ID: "p1", Status: core.JobPrinting})
+	jobs.Push(core.JobEntry{ID: "f2", Status: core.JobFailed})
+
+	result, err := eng.Call("jobs.clear_finished", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := result.(map[string]any)["jobs"].([]core.ClearedJob)
+	if len(receipt) != 2 || receipt[1].After != "p1" {
+		t.Fatalf("receipt = %+v", receipt)
+	}
+	if got := jobs.List(); len(got) != 1 || got[0].ID != "p1" {
+		t.Fatalf("after clear: %v", got)
+	}
+
+	params := []byte(`{"jobs":[{"entry":{"id":"f1","status":"completed"}},` +
+		`{"entry":{"id":"f2","status":"failed"},"after":"p1"}]}`)
+	result, err = eng.Call("jobs.reinstate", params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored := result.(map[string]any)["restored"].(int); restored != 2 {
+		t.Fatalf("restored = %d, want 2", restored)
+	}
+	got := jobs.List()
+	if len(got) != 3 || got[0].ID != "f1" || got[1].ID != "p1" || got[2].ID != "f2" {
+		t.Fatalf("order = %v, want f1 p1 f2", got)
+	}
+}

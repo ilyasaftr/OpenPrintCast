@@ -56,10 +56,13 @@ type networkModel struct {
 	// checker, fixer, clipboard and runner are the seams; a nil checker
 	// means no check is possible, a nil clipboard the system one and a nil
 	// runner a goroutine.
-	checker   networkChecker
-	fixer     firewallFixer
-	clipboard clipboardWriter
-	runner    scanRunner
+	checker networkChecker
+	// production builds the checker per launch from the listen state
+	// captured on the UI thread; checker is the test seam.
+	production bool
+	fixer      firewallFixer
+	clipboard  clipboardWriter
+	runner     scanRunner
 	// ctx ends the check and the fix when the app quits.
 	ctx context.Context
 
@@ -90,15 +93,26 @@ func newNetworkChecker(listen func() reach.Listen, port int) networkChecker {
 // onServerListenChanged, called when a snapshot or event changes them.
 func (a *bridgeApp) setupNetworkCheck() {
 	m := a.network()
-	m.checker = newNetworkChecker(a.serviceReachListen, bridgenet.DefaultPort)
+	m.production = true
 	m.fixer = winfw.Fixer{Port: bridgenet.DefaultPort}
 	m.clipboard = mygo.Clipboard
 }
 
-// serviceReachListen adapts the service's reported listening state for
+// checkable reports whether a check can run at all.
+func (m *networkModel) checkable() bool { return m.production || m.checker != nil }
+
+// serviceReachListen adapts the engine's reported listening state for
 // the checker. The tray never binds the port, so its own sockets say
-// nothing; only the engine's snapshot and listen events count.
+// nothing; only the engine's snapshot and listen events count. It is
+// read on the UI thread when a check launches and captured by value:
+// the checker runs on a goroutine and must not race snapshot handlers
+// assigning serviceListen. While disconnected the last snapshot is
+// stale, so it reports nothing attempted rather than a listening
+// state the engine may no longer be in.
 func (a *bridgeApp) serviceReachListen() reach.Listen {
+	if !a.clientConnected() && !a.fallbackActive() {
+		return reach.Listen{}
+	}
 	s := a.serviceListen
 	return reach.Listen{Attempted: s.Attempted, Listening: s.Listening, Addr: s.Addr, Err: s.Err}
 }
@@ -117,7 +131,7 @@ func (a *bridgeApp) netProblem() bool { return a.network().state.Problem() }
 // starts what is due and asks for the frame that has more to do.
 func (a *bridgeApp) netTick(c *ui.Context) {
 	m := a.network()
-	if m.checker == nil {
+	if !m.checkable() {
 		return
 	}
 	now := c.Now()
@@ -140,7 +154,7 @@ func (a *bridgeApp) netTick(c *ui.Context) {
 // keeps the busy state up long enough to be seen.
 func (a *bridgeApp) requestNetCheck(now time.Time, manual bool) bool {
 	m := a.network()
-	if m.checker == nil || !m.state.Request(now, manual) {
+	if !m.checkable() || !m.state.Request(now, manual) {
 		return false
 	}
 	a.launchNetCheck()
@@ -148,12 +162,28 @@ func (a *bridgeApp) requestNetCheck(now time.Time, manual bool) bool {
 }
 
 // launchNetCheck runs the checker off the UI thread and hands its answer
-// back to the state on it.
+// back to the state on it. The listen state and connection freshness
+// are captured here, on the UI thread: the worker must neither race
+// snapshot handlers nor judge reachability from a disconnected
+// engine's last snapshot, which could report OK for a service that
+// has stopped. Disconnected, the answer is unknown.
 func (a *bridgeApp) launchNetCheck() {
 	m := a.network()
-	var answer reach.Assessment
+	listen := a.serviceReachListen()
+	connected := a.clientConnected() || a.fallbackActive()
 	checker, ctx := m.checker, m.ctx
-	m.run()(func() { answer = safeCheck(ctx, checker) }, func() {
+	if m.production {
+		checker = newNetworkChecker(func() reach.Listen { return listen }, bridgenet.DefaultPort)
+	}
+	var answer reach.Assessment
+	m.run()(func() {
+		if !connected {
+			answer = reach.Assessment{State: reach.StateUnknown, Cause: reach.CauseUnknown,
+				Detail: "service disconnected"}
+			return
+		}
+		answer = safeCheck(ctx, checker)
+	}, func() {
 		m.state.Finish(answer)
 		a.invalidateWindow()
 	})

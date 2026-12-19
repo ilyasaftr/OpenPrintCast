@@ -263,5 +263,10 @@
   "couldnt_set_up_service": "Không thể thiết lập dịch vụ OpenPrintCast.",
   "admin_prompt_cancelled": "Lời nhắc quản trị viên đã bị hủy.",
   "service_disconnected": "Dịch vụ đã ngắt kết nối",
-  "standalone_sharing": "Đang chia sẻ từ ứng dụng này. Cài đặt dịch vụ để chia sẻ máy in trước khi bất kỳ ai đăng nhập."
+  "standalone_sharing": "Đang chia sẻ từ ứng dụng này. Cài đặt dịch vụ để chia sẻ máy in trước khi bất kỳ ai đăng nhập.",
+  "this_app_can_t_reach_the_service": "Ứng dụng này không thể kết nối tới dịch vụ OpenPrintCast nên không thể hiển thị hoặc thay đổi việc chia sẻ.",
+  "clearing_finished_jobs_needs_administrator": "Xóa các công việc đã xong cần quyền quản trị viên. Hãy chạy OpenPrintCast với quyền quản trị viên.",
+  "couldn_t_clear_the_finished_jobs": "Không thể xóa các công việc đã xong. Chúng vẫn còn trong danh sách.",
+  "restoring_finished_jobs_needs_administrator": "Khôi phục các công việc đã xong cần quyền quản trị viên. Hãy chạy OpenPrintCast với quyền quản trị viên.",
+  "couldn_t_restore_the_finished_jobs": "Không thể khôi phục các công việc đã xong."
 }

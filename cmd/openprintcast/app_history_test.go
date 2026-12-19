@@ -53,6 +53,7 @@ func appWithHistory(t *testing.T, rec *historyRecorder) *bridgeApp {
 	jobs.Observe(rec.OnJob)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
 	fakeEngineOf(app).history = rec
+	fakeEngineOf(app).jobs = jobs
 	return app
 }
 
@@ -187,6 +188,7 @@ func TestHistorySwitchWithARealFile(t *testing.T) {
 	app := newTestApp(t)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
 	fakeEngineOf(app).history = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).jobs = jobs
 	app.tab = 2
 	tt := ui.NewTester(app.view, 860, 620)
 
@@ -291,6 +293,7 @@ func TestClearFinishedRemovesTheStoredFile(t *testing.T) {
 	app := newTestApp(t)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
 	fakeEngineOf(app).history = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).jobs = jobs
 	app.tab = 1
 	tt := ui.NewTester(app.view, 860, 620)
 	if err := tt.Click("Clear Finished"); err != nil {

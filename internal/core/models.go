@@ -17,6 +17,13 @@ const (
 	JobCancelled JobStatus = "cancelled"
 )
 
+// ReasonSharingPaused is the failure reason recorded when a job is
+// refused because sharing is paused. It is a stable marker, not just
+// display text: the tray's failure announcer matches it to stay quiet
+// about expected pause rejections even when its own paused flag has
+// not caught up with the engine yet.
+const ReasonSharingPaused = "Sharing was paused"
+
 // Finished reports whether the job will never change state again.
 func (s JobStatus) Finished() bool {
 	return s == JobCompleted || s == JobFailed || s == JobCancelled
