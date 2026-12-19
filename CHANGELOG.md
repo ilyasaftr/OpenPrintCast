@@ -1,0 +1,83 @@
+# Changelog
+
+All notable changes to OpenPrintCast are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Add user-visible changes under **Unreleased** as they land. When cutting a
+release, rename that section to the version and date, for example
+`## [0.4.0] - 2026-12-20`. The release workflow copies that section into the
+GitHub release notes and fails if it is missing or empty, so a release never
+ships without notes.
+
+## [Unreleased]
+
+### Security
+
+- Updated dependencies, including golang.org/x/net v0.64.0 and Go 1.27.5,
+  fixing the vulnerabilities reported by govulncheck.
+
+## [0.3.2] - 2026-12-05
+
+### Added
+
+- Signed in-app updates. Updater-enabled builds can download, verify,
+  install, and restart from inside the app. Program Files installs ask for
+  administrator approval.
+
+## [0.3.1] - 2026-12-05
+
+### Added
+
+- Multilingual support with 20 locales: English, Simplified Chinese, Hindi,
+  Spanish, Arabic, French, Bengali, Portuguese, Russian, Indonesian, Urdu,
+  German, Japanese, Nigerian Pidgin, Egyptian Arabic, Marathi, Vietnamese,
+  Telugu, Hausa, and Turkish. By default the app follows your system
+  language; change it in **Settings > General**.
+
+### Fixed
+
+- Duplicate printer queues for the same port are now deduplicated, so a
+  printer no longer appears more than once.
+
+## [0.0.3] - 2026-12-04
+
+### Added
+
+- Epson driver quality capabilities are now offered to clients.
+- Print job progress from the Windows print queue is tracked and shown.
+
+### Fixed
+
+- Epson USB printer status detection.
+- The printer's default resolution is preserved for unknown modes.
+
+## [0.0.2] - 2026-11-26
+
+### Added
+
+- Ink levels and device facts are read from USB printers, Epson first.
+- Supply levels are shown in the app.
+- The device's own page counters are published when the printer keeps them.
+
+### Fixed
+
+- Print jobs wedged in the Windows print pipeline no longer stay stuck.
+- Settings switches no longer flip when switching sections, and the
+  maximized settings window is centered.
+- The firewall state is read without elevation through the COM API.
+
+## [0.0.1] - 2026-11-23
+
+### Added
+
+- First release. Share a Windows PC's printers as AirPrint and IPP
+  Everywhere printers for iPhone, iPad, Mac, and Android, with an installer
+  and a standalone executable for amd64 and arm64.
+
+[Unreleased]: https://github.com/ilyasaftr/OpenPrintCast/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/ilyasaftr/OpenPrintCast/compare/v0.3.1...v0.3.2
+[0.3.1]: https://github.com/ilyasaftr/OpenPrintCast/compare/v0.0.3...v0.3.1
+[0.0.3]: https://github.com/ilyasaftr/OpenPrintCast/compare/v0.0.2...v0.0.3
+[0.0.2]: https://github.com/ilyasaftr/OpenPrintCast/compare/v0.0.1...v0.0.2
+[0.0.1]: https://github.com/ilyasaftr/OpenPrintCast/releases/tag/v0.0.1

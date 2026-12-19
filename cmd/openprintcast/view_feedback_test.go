@@ -229,6 +229,13 @@ func TestControlsMeetTheMinimumHitSize(t *testing.T) {
 			app.tab = tab
 			tt := ui.NewTester(app.view, size[0], size[1])
 			for _, a := range tt.AccessAll() {
+				if a.Offscreen {
+					// Bounds is the visible box clipped by scroll containers
+					// (mygo 0.11.1), so a control below the fold reports 0x0.
+					// Its size is checked at the larger window size, where
+					// it is on screen.
+					continue
+				}
 				switch a.Role {
 				case ui.RoleButton, ui.RoleSwitch, ui.RoleCheckBox, ui.RoleTab:
 					if a.Bounds.W < hitMinimum || a.Bounds.H < hitMinimum {
