@@ -24,10 +24,17 @@ const (
 
 // tabItem is one tab: its label, the number its badge shows (none for 0)
 // and what that number counts, as assistive technology says it.
+// badgeSlot reserves the badge's space even at 0, on tabs that can
+// carry one, so a badge appearing or its count gaining a digit does
+// not move the tabs after it.
 type tabItem struct {
 	label     string
 	badge     int
 	badgeName string
+	badgeSlot bool
+	// badgeMax is the largest count the slot must fit: the Jobs
+	// failures cap at 99+, the Settings update mark is only ever 1.
+	badgeMax int
 }
 
 // tabAccessibleName is what assistive technology reads for a tab; the badge
@@ -85,9 +92,18 @@ func appTab(c *ui.Context, tab ui.Element, item tabItem, chosen bool) {
 		}
 	})
 	tab.Children(func() {
-		translatedText(c, item.label).SingleLine()
-		if item.badge > 0 {
-			countBadge(c, item.badge)
+		// The label slot is the semibold width in every state:
+		// the chosen tab's semibold label is wider than the
+		// regular one, and selecting a tab must not move the
+		// tabs after it.
+		labelWidth := measuredTextWidth(c, tabSelectedWeight, item.label)
+		translatedText(c, item.label).SingleLine().Width(labelWidth)
+		if item.badgeSlot {
+			ui.Box(c).Width(badgeSlotWidth(c, item.badgeMax)).Height(badgeSize).Center().Shrink(0).Children(func() {
+				if item.badge > 0 {
+					countBadge(c, item.badge)
+				}
+			})
 		}
 	})
 }
@@ -111,10 +127,18 @@ func countBadge(c *ui.Context, count int) {
 	})
 }
 
+// badgeSlotWidth fits the widest badge text ("99+") at the badge's
+// size and weight, padding included, so the slot is the same at every
+// count.
+func badgeSlotWidth(c *ui.Context, maxCount int) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: badgeText(maxCount), Size: badgeFontSize, Weight: 700})
+	return max(badgeSize, w+2*badgePaddingH)
+}
+
 // tabItems lists the tabs, the Jobs one carrying its unseen failures and
 // the Settings one a mark while an update is on offer.
 func (a *bridgeApp) tabItems() []tabItem {
-	items := []tabItem{{label: "Printers"}, {label: "Jobs"}, {label: "Settings"}}
+	items := []tabItem{{label: "Printers"}, {label: "Jobs", badgeSlot: true, badgeMax: badgeMaxCount + 1}, {label: "Settings", badgeSlot: true, badgeMax: 1}}
 	if a.failures != nil {
 		unseen := a.failures.Unseen()
 		items[tabJobs].badge, items[tabJobs].badgeName = unseen, plural(unseen, "new failure")

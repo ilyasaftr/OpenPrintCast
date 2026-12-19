@@ -3848,3 +3848,199 @@ func NotConnectedToANetwork8e42d189() string {
 func (msgs Messages) NotConnectedToANetwork8e42d189() string {
 	return Catalog.Format(msgs.locale, "not_connected_to_a_network_8e42d189", nil)
 }
+
+// ServiceNotRunning says "The OpenPrintCast service is not running, so printers are not being shared."
+// in the language the app shows.
+//
+// The OpenPrintCast service is not running, so printers are not being
+// shared.
+func ServiceNotRunning() string { return In(i18n.Locale()).ServiceNotRunning() }
+
+// ServiceNotRunning says "The OpenPrintCast service is not running, so printers are not being shared."
+// in the language of msgs.
+//
+// The OpenPrintCast service is not running, so printers are not being
+// shared.
+func (msgs Messages) ServiceNotRunning() string {
+	return Catalog.Format(msgs.locale, "service_not_running", nil)
+}
+
+// StandaloneSharing says "Sharing from this app. Install the service to share printers before anyone signs in."
+// in the language the app shows.
+//
+// Sharing from this app. Install the service to share printers before
+// anyone signs in.
+func StandaloneSharing() string { return In(i18n.Locale()).StandaloneSharing() }
+
+// StandaloneSharing says "Sharing from this app. Install the service to share printers before anyone signs in."
+// in the language of msgs.
+//
+// Sharing from this app. Install the service to share printers before
+// anyone signs in.
+func (msgs Messages) StandaloneSharing() string {
+	return Catalog.Format(msgs.locale, "standalone_sharing", nil)
+}
+
+// InstallService says "Install Service"
+// in the language the app shows.
+//
+// Install Service
+func InstallService() string { return In(i18n.Locale()).InstallService() }
+
+// InstallService says "Install Service"
+// in the language of msgs.
+//
+// Install Service
+func (msgs Messages) InstallService() string {
+	return Catalog.Format(msgs.locale, "install_service", nil)
+}
+
+// StartService says "Start Service"
+// in the language the app shows.
+//
+// Start Service
+func StartService() string { return In(i18n.Locale()).StartService() }
+
+// StartService says "Start Service"
+// in the language of msgs.
+//
+// Start Service
+func (msgs Messages) StartService() string {
+	return Catalog.Format(msgs.locale, "start_service", nil)
+}
+
+// RepairService says "Repair Service"
+// in the language the app shows.
+//
+// Repair Service
+func RepairService() string { return In(i18n.Locale()).RepairService() }
+
+// RepairService says "Repair Service"
+// in the language of msgs.
+//
+// Repair Service
+func (msgs Messages) RepairService() string {
+	return Catalog.Format(msgs.locale, "repair_service", nil)
+}
+
+// CouldntSetUpService says "Couldn't set up the OpenPrintCast service."
+// in the language the app shows.
+//
+// Couldn't set up the OpenPrintCast service.
+func CouldntSetUpService() string { return In(i18n.Locale()).CouldntSetUpService() }
+
+// CouldntSetUpService says "Couldn't set up the OpenPrintCast service."
+// in the language of msgs.
+//
+// Couldn't set up the OpenPrintCast service.
+func (msgs Messages) CouldntSetUpService() string {
+	return Catalog.Format(msgs.locale, "couldnt_set_up_service", nil)
+}
+
+// AdminPromptCancelled says "The administrator prompt was cancelled."
+// in the language the app shows.
+//
+// The administrator prompt was cancelled.
+func AdminPromptCancelled() string { return In(i18n.Locale()).AdminPromptCancelled() }
+
+// AdminPromptCancelled says "The administrator prompt was cancelled."
+// in the language of msgs.
+//
+// The administrator prompt was cancelled.
+func (msgs Messages) AdminPromptCancelled() string {
+	return Catalog.Format(msgs.locale, "admin_prompt_cancelled", nil)
+}
+
+// ServiceDisconnected says "Service disconnected"
+// in the language the app shows.
+//
+// Service disconnected
+func ServiceDisconnected() string { return In(i18n.Locale()).ServiceDisconnected() }
+
+// ServiceDisconnected says "Service disconnected"
+// in the language of msgs.
+//
+// Service disconnected
+func (msgs Messages) ServiceDisconnected() string {
+	return Catalog.Format(msgs.locale, "service_disconnected", nil)
+}
+
+// ThisAppCanTReachTheService says "This app can't reach the OpenPrintCast service, so it can't show or change sharing."
+// in the language the app shows.
+//
+// This app can't reach the OpenPrintCast service, so it can't show or
+// change sharing.
+func ThisAppCanTReachTheService() string { return In(i18n.Locale()).ThisAppCanTReachTheService() }
+
+// ThisAppCanTReachTheService says "This app can't reach the OpenPrintCast service, so it can't show or change sharing."
+// in the language of msgs.
+//
+// This app can't reach the OpenPrintCast service, so it can't show or
+// change sharing.
+func (msgs Messages) ThisAppCanTReachTheService() string {
+	return Catalog.Format(msgs.locale, "this_app_can_t_reach_the_service", nil)
+}
+
+// ClearingFinishedJobsNeedsAdministrator says "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+// in the language the app shows.
+//
+// Clearing finished jobs needs administrator rights. Run OpenPrintCast as
+// administrator.
+func ClearingFinishedJobsNeedsAdministrator() string {
+	return In(i18n.Locale()).ClearingFinishedJobsNeedsAdministrator()
+}
+
+// ClearingFinishedJobsNeedsAdministrator says "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+// in the language of msgs.
+//
+// Clearing finished jobs needs administrator rights. Run OpenPrintCast as
+// administrator.
+func (msgs Messages) ClearingFinishedJobsNeedsAdministrator() string {
+	return Catalog.Format(msgs.locale, "clearing_finished_jobs_needs_administrator", nil)
+}
+
+// CouldnTClearTheFinishedJobs says "Couldn't clear the finished jobs. They are still listed."
+// in the language the app shows.
+//
+// Couldn't clear the finished jobs. They are still listed.
+func CouldnTClearTheFinishedJobs() string { return In(i18n.Locale()).CouldnTClearTheFinishedJobs() }
+
+// CouldnTClearTheFinishedJobs says "Couldn't clear the finished jobs. They are still listed."
+// in the language of msgs.
+//
+// Couldn't clear the finished jobs. They are still listed.
+func (msgs Messages) CouldnTClearTheFinishedJobs() string {
+	return Catalog.Format(msgs.locale, "couldn_t_clear_the_finished_jobs", nil)
+}
+
+// RestoringFinishedJobsNeedsAdministrator says "Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+// in the language the app shows.
+//
+// Restoring finished jobs needs administrator rights. Run OpenPrintCast as
+// administrator.
+func RestoringFinishedJobsNeedsAdministrator() string {
+	return In(i18n.Locale()).RestoringFinishedJobsNeedsAdministrator()
+}
+
+// RestoringFinishedJobsNeedsAdministrator says "Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+// in the language of msgs.
+//
+// Restoring finished jobs needs administrator rights. Run OpenPrintCast as
+// administrator.
+func (msgs Messages) RestoringFinishedJobsNeedsAdministrator() string {
+	return Catalog.Format(msgs.locale, "restoring_finished_jobs_needs_administrator", nil)
+}
+
+// CouldnTRestoreTheFinishedJobs says "Couldn't restore the finished jobs."
+// in the language the app shows.
+//
+// Couldn't restore the finished jobs.
+func CouldnTRestoreTheFinishedJobs() string { return In(i18n.Locale()).CouldnTRestoreTheFinishedJobs() }
+
+// CouldnTRestoreTheFinishedJobs says "Couldn't restore the finished jobs."
+// in the language of msgs.
+//
+// Couldn't restore the finished jobs.
+func (msgs Messages) CouldnTRestoreTheFinishedJobs() string {
+	return Catalog.Format(msgs.locale, "couldn_t_restore_the_finished_jobs", nil)
+}

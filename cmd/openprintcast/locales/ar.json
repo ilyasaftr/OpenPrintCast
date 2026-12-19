@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "تعذر الاستماع على المنفذ 631. أغلق أي برنامج يستخدمه ثم تحقق مجددًا.",
   "looking_for_printers_added_to_windows": "جارٍ البحث عن الطابعات المضافة إلى Windows",
   "scanning_for_printers_5d92341e": "جارٍ فحص الطابعات",
-  "not_connected_to_a_network_8e42d189": "غير متصل بشبكة."
+  "not_connected_to_a_network_8e42d189": "غير متصل بشبكة.",
+  "service_not_running": "خدمة OpenPrintCast لا تعمل، لذلك لا تتم مشاركة الطابعات.",
+  "install_service": "تثبيت الخدمة",
+  "start_service": "بدء الخدمة",
+  "repair_service": "إصلاح الخدمة",
+  "couldnt_set_up_service": "تعذّر إعداد خدمة OpenPrintCast.",
+  "admin_prompt_cancelled": "تم إلغاء مطالبة المسؤول.",
+  "service_disconnected": "انقطع الاتصال بالخدمة",
+  "standalone_sharing": "تتم المشاركة من هذا التطبيق. ثبّت الخدمة لمشاركة الطابعات قبل تسجيل دخول أي شخص.",
+  "this_app_can_t_reach_the_service": "لا يستطيع هذا التطبيق الوصول إلى خدمة OpenPrintCast، لذلك لا يمكنه عرض المشاركة أو تغييرها.",
+  "clearing_finished_jobs_needs_administrator": "يتطلب مسح المهام المنتهية حقوق المسؤول. شغّل OpenPrintCast كمسؤول.",
+  "couldn_t_clear_the_finished_jobs": "تعذّر مسح المهام المنتهية. ما تزال مدرجة.",
+  "restoring_finished_jobs_needs_administrator": "تتطلب استعادة المهام المنتهية حقوق المسؤول. شغّل OpenPrintCast كمسؤول.",
+  "couldn_t_restore_the_finished_jobs": "تعذّرت استعادة المهام المنتهية."
 }

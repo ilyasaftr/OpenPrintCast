@@ -51,6 +51,63 @@ func TestAnotherServerEventRestartsTheDelay(t *testing.T) {
 	}
 }
 
+func TestCheckAfterListenFailureWaitsOutTheGrace(t *testing.T) {
+	s := newNetCheckState()
+	s.NoteListenFailed()
+	if out := s.Tick(t0); out.Start {
+		t.Fatal("the check started before the grace")
+	}
+	if wake := s.NextWake(t0); wake != netCheckFailureGrace {
+		t.Fatalf("wake = %v, want %v", wake, netCheckFailureGrace)
+	}
+	if out := s.Tick(t0.Add(netCheckStartDelay)); out.Start {
+		t.Fatal("the check ran at the normal delay despite the failure grace")
+	}
+	if out := s.Tick(t0.Add(netCheckFailureGrace - time.Millisecond)); out.Start {
+		t.Fatal("started a moment before the grace ran out")
+	}
+	if out := s.Tick(t0.Add(netCheckFailureGrace)); !out.Start || !s.Busy() {
+		t.Fatalf("no check after the grace: %+v busy=%v", out, s.Busy())
+	}
+}
+
+func TestCheckPulledForwardByListenSuccessDuringTheGrace(t *testing.T) {
+	s := newNetCheckState()
+	s.NoteListenFailed()
+	s.Tick(t0)
+	// The service's retry binds two seconds into the grace; the
+	// success report replaces the remaining grace with the normal
+	// delay from the success.
+	s.NoteServerEvent()
+	if out := s.Tick(t0.Add(2 * time.Second)); out.Start {
+		t.Fatal("the check started before the normal delay")
+	}
+	if wake := s.NextWake(t0.Add(2 * time.Second)); wake != netCheckStartDelay {
+		t.Fatalf("wake = %v, want %v", wake, netCheckStartDelay)
+	}
+	due := t0.Add(2*time.Second + netCheckStartDelay)
+	if out := s.Tick(due.Add(-time.Millisecond)); out.Start {
+		t.Fatal("started a moment early")
+	}
+	if out := s.Tick(due); !out.Start || !s.Busy() {
+		t.Fatalf("no check at the pulled-forward time: %+v busy=%v", out, s.Busy())
+	}
+}
+
+func TestCheckAfterListenFailureFollowingSuccessUsesTheGrace(t *testing.T) {
+	s := newNetCheckState()
+	s.NoteServerEvent()
+	s.Tick(t0)
+	s.NoteListenFailed()
+	s.Tick(t0.Add(time.Second))
+	if out := s.Tick(t0.Add(time.Second + netCheckStartDelay)); out.Start {
+		t.Fatal("the failure after a success did not get the grace")
+	}
+	if out := s.Tick(t0.Add(time.Second + netCheckFailureGrace)); !out.Start {
+		t.Fatal("no check after the grace")
+	}
+}
+
 func TestChecksNeverOverlap(t *testing.T) {
 	s := newNetCheckState()
 	if !s.Request(t0, true) {

@@ -55,8 +55,12 @@ func resyncLoop(ctx context.Context, shared *SharedState, adv *Advertiser, delay
 	}
 }
 
-// RunForever advertises the enabled printers, then serves IPP until ctx
-// is cancelled. It blocks; shutdown withdraws the advertisement.
+// RunForever binds the IPP port, advertises the enabled printers and
+// serves IPP until ctx is cancelled. It blocks; shutdown withdraws the
+// advertisement. The bind comes first: an engine that loses the port
+// (the tray's standalone fallback still holds 631 during handover to
+// the service, or vice versa) must not advertise printers it cannot
+// serve or fight the winner over mDNS names while it retries.
 func RunForever(ctx context.Context, shared *SharedState, port int) error {
 	printers := shared.EnabledPrinters()
 	host := HostLabel()
@@ -66,7 +70,14 @@ func RunForever(ctx context.Context, shared *SharedState, port int) error {
 	adv := NewAdvertiser(port)
 	shared.setIdentityHost(host)
 	shared.setInstanceName(adv.advertisedName)
-	done := make(chan error, 1)
+	srv := newPlainServer(shared, adv, port)
+	ln, err := bindServer(shared, srv)
+	if err != nil {
+		return err
+	}
+	// Bound: this engine owns the port, so advertising is honest now.
+	// Serve runs below on the already-bound listener, so every exit
+	// from here closes it through Shutdown or Close.
 	if err := adv.RegisterAll(printers); err != nil {
 		// mDNS may be unavailable (no multicast route in a container);
 		// IPP serving is still useful, so warn and continue.
@@ -75,8 +86,8 @@ func RunForever(ctx context.Context, shared *SharedState, port int) error {
 	stopResync := startResync(ctx, shared, adv)
 	defer stopResync()
 	startWatchdog(ctx, shared)
-	srv := newPlainServer(shared, adv, port)
-	go reportServe(done, func() error { return listenAndServe(shared, srv) })
+	done := make(chan error, 1)
+	go reportServe(done, func() error { return serveBound(shared, srv, ln) })
 	return awaitShutdown(ctx, done, srv)
 }
 
@@ -114,19 +125,35 @@ func newPlainServer(shared *SharedState, adv *Advertiser, port int) *http.Server
 	}
 }
 
-// listenAndServe binds the server's address, records the outcome in shared
-// for the reachability check, and serves until the server stops.
-func listenAndServe(shared *SharedState, srv *http.Server) error {
+// bindServer binds the server's address and records the outcome in
+// shared for the reachability check. On success the caller owns the
+// listener and must serve on it (or close it).
+func bindServer(shared *SharedState, srv *http.Server) (net.Listener, error) {
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
 		shared.listen.setListenFailed(srv.Addr, err)
+		return nil, err
+	}
+	shared.listen.setListening(ln.Addr().String())
+	return ln, nil
+}
+
+// serveBound serves on an already-bound listener until the server
+// stops, recording the stop in shared.
+func serveBound(shared *SharedState, srv *http.Server, ln net.Listener) error {
+	err := srv.Serve(ln)
+	shared.listen.setStopped(ln.Addr().String(), ignoreServerClosed(err))
+	return err
+}
+
+// listenAndServe binds the server's address and serves until the
+// server stops, recording both outcomes in shared.
+func listenAndServe(shared *SharedState, srv *http.Server) error {
+	ln, err := bindServer(shared, srv)
+	if err != nil {
 		return err
 	}
-	addr := ln.Addr().String()
-	shared.listen.setListening(addr)
-	err = srv.Serve(ln)
-	shared.listen.setStopped(addr, ignoreServerClosed(err))
-	return err
+	return serveBound(shared, srv, ln)
 }
 
 // ignoreServerClosed reports a clean shutdown as no error.

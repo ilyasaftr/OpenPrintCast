@@ -8,10 +8,11 @@ import (
 // Scan feedback timing. A scan that ends in a few milliseconds would flash
 // by unseen, so the busy state lasts at least scanMinBusy; a result that
 // carries good news fades from the page after scanResultVisible, while a
-// failure stays until the next scan.
+// failure stays until the next scan or a successful snapshot.
 const (
-	scanMinBusy       = 700 * time.Millisecond
-	scanResultVisible = 10 * time.Second
+	scanMinBusy        = 700 * time.Millisecond
+	scanResultVisible  = 10 * time.Second
+	scanFailureVisible = 60 * time.Second
 )
 
 // Scan wording.
@@ -112,8 +113,34 @@ func (s *scanState) Advance(now time.Time) {
 		s.hasResult, s.result, s.shownAt = true, s.outcome, now
 		s.announcement = s.result.message()
 	}
-	if s.hasResult && !s.result.failed && now.Sub(s.shownAt) >= s.resultVisible {
+	visible := s.resultVisible
+	if s.result.failed {
+		// A failure stays long enough to read, not forever beside a
+		// list that renders fine.
+		visible = scanFailureVisible
+	}
+	if s.hasResult && now.Sub(s.shownAt) >= visible {
 		s.hasResult = false
+	}
+}
+
+// ClearFailure drops a shown (or held-back) failure result. A later
+// successful snapshot or scan proves the printer list is readable
+// again; the failure warning must not outlive that proof. A success
+// result and a running scan are left alone.
+func (s *scanState) ClearFailure() {
+	if s.hasResult && s.result.failed {
+		s.hasResult = false
+		if s.announcement == scanFailedText {
+			s.announcement = ""
+		}
+	}
+	if s.busy && s.finished && s.outcome.failed {
+		s.finished = false
+		s.outcome = scanOutcome{}
+		// The scan itself is over; without this the busy state would
+		// wait forever for a Finish that already happened.
+		s.busy = false
 	}
 }
 

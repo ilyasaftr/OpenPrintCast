@@ -153,6 +153,13 @@ func localizedScanText(locale, text string) string {
 }
 
 func localizedJobToast(locale, text string) string {
+	switch text {
+	case "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator.",
+		"Couldn't clear the finished jobs. They are still listed.",
+		"Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator.",
+		"Couldn't restore the finished jobs.":
+		return localize(locale, text)
+	}
 	if name, ok := strings.CutPrefix(text, "Cancelling “"); ok {
 		if name, ok := strings.CutSuffix(name, "”…"); ok {
 			return localizeFormat(locale, "Cancelling “%s”…", name)

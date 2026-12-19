@@ -33,6 +33,10 @@ func newTestApp(t *testing.T) *bridgeApp {
 	cfg := core.DefaultConfig()
 	cfg.ShowVirtualPrinters = true
 	shared := bridgenet.NewSharedState(printers, jobs)
+	storePath := filepath.Join(t.TempDir(), "config.json")
+	fake := &fakeEngine{cfg: cfg, path: storePath, jobs: jobs}
+	client := &trayClient{ipc: fake, mode: "service"}
+	client.connected.Store(true)
 	return &bridgeApp{
 		printers:     printers,
 		shared:       shared,
@@ -40,11 +44,13 @@ func newTestApp(t *testing.T) *bridgeApp {
 		logs:         &fakeLogControl{path: filepath.Join(t.TempDir(), "openprintcast.log")},
 		startupEntry: &fakeStartupItem{},
 		cfg:          cfg,
-		store:        fileConfigStore{path: filepath.Join(t.TempDir(), "config.json")},
+		store:        fileConfigStore{path: storePath},
+		client:       client,
+		canceler:     ipcJobCanceler{client: client},
 		maxRenderDPI: cfg.MaxRenderDPI,
 		host:         "PC",
 		ip:           "192.168.1.5",
-		ipAt:         time.Now(),
+		ipAt:         time.Now().Add(24 * time.Hour), // pinned: lanIP must not refresh mid-test (race runs outlast the cache)
 	}
 }
 

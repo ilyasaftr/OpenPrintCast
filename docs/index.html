@@ -101,7 +101,7 @@
           "name": "Where are my settings and logs?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Settings are in %APPDATA%\\OpenPrintCast\\config.json. Logs and job history are in %LOCALAPPDATA%\\OpenPrintCast; open the current log from the tray menu."
+            "text": "Service settings, logs and job history are in %ProgramData%\\OpenPrintCast; open the service log from the tray menu. Language and update choices stay per user in %APPDATA%\\OpenPrintCast\\config.json."
           }
         },
         {
@@ -226,7 +226,7 @@
           <span class="icon"><svg class="ic" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M215.8,119.6l-69.26,70.06a8,8,0,0,1-5.65,2.34H64.2V115.31a8,8,0,0,1,2.34-5.65L112.2,64.52V144l24-24Z" opacity="0.2"/><path d="M221.28,34.75a64,64,0,0,0-90.49,0L60.69,104A15.9,15.9,0,0,0,56,115.31v73.38L26.34,218.34a8,8,0,0,0,11.32,11.32L67.32,200H140.7A15.92,15.92,0,0,0,152,195.32l0,0,69.23-70A64,64,0,0,0,221.28,34.75ZM142.07,46.06A48,48,0,0,1,211.79,112H155.33l34.35-34.34a8,8,0,0,0-11.32-11.32L120,124.69V67.87ZM72,115.35l32-31.67v57l-32,32ZM140.7,184H83.32l56-56h56.74Z"/></svg></span>
           <div>
             <h3>Small and native</h3>
-            <p>One native Windows app written in Go, with a small memory footprint. It waits in the system tray until you print.</p>
+            <p>One native Windows app written in Go, with a small memory footprint. A Windows service does the sharing, so printing works before you sign in.</p>
           </div>
         </article>
       </div>
@@ -235,7 +235,7 @@
     <section class="section" id="how" aria-labelledby="how-title">
       <h2 id="how-title">Share a printer in three steps.</h2>
       <ol class="steps">
-        <li data-anim><span class="num" aria-hidden="true">1</span><h3>Open it</h3><p>OpenPrintCast runs in the system tray. Close the window and it keeps sharing.</p></li>
+        <li data-anim><span class="num" aria-hidden="true">1</span><h3>Install it</h3><p>Setup installs the sharing service and the tray app you manage it from. Close the window and it keeps sharing.</p></li>
         <li data-anim><span class="num" aria-hidden="true">2</span><h3>Switch on a printer</h3><p>On the Printers tab, turn on the ones you want to share.</p></li>
         <li data-anim><span class="num" aria-hidden="true">3</span><h3>Print</h3><p>Pick it in the print dialog on your device. On a Mac, add it once in Printers &amp; Scanners.</p></li>
       </ol>
@@ -245,7 +245,7 @@
       <div class="split-text" data-anim>
         <h2 id="tray-title">Runs quietly in your system tray.</h2>
         <ul class="ticks">
-          <li><strong>Starts when you sign in</strong> to Windows.</li>
+          <li><strong>Sharing starts with Windows</strong>, before anyone signs in. The tray app can start at sign-in too.</li>
           <li><strong>Tells you</strong> the moment a print job fails.</li>
           <li><strong>Remembers</strong> your recent jobs. Turn that off whenever you like.</li>
           <li><strong>Follows</strong> your Windows light or dark theme.</li>
@@ -282,7 +282,7 @@
         </details>
         <details data-anim>
           <summary>Where are my settings and logs?</summary>
-          <p>Settings are in <code>%APPDATA%\OpenPrintCast\config.json</code>. Logs and job history are in <code>%LOCALAPPDATA%\OpenPrintCast</code>; open the current log from the tray menu.</p>
+          <p>Service settings, logs and job history are in <code>%ProgramData%\OpenPrintCast</code>; open the service log from the tray menu. Language and update choices stay per user in <code>%APPDATA%\OpenPrintCast\config.json</code>.</p>
         </details>
         <details data-anim>
           <summary>Is it private and secure?</summary>
@@ -313,7 +313,7 @@
           <a class="btn btn-secondary" href="https://github.com/ilyasaftr/OpenPrintCast/releases/latest" data-asset="exe" data-arch="arm64">Standalone .exe</a>
         </div>
       </div>
-      <p class="fine">The installer is for all users and has an optional firewall rule. The standalone program runs from any folder. <a href="https://github.com/ilyasaftr/OpenPrintCast/releases">All releases</a></p>
+      <p class="fine">The installer is for all users, installs the sharing service, and has an optional firewall rule. The standalone program installs the service from inside the app. <a href="https://github.com/ilyasaftr/OpenPrintCast/releases">All releases</a></p>
     </section>
   </main>
 

@@ -25,6 +25,14 @@ type trayPrinter struct {
 type trayModel struct {
 	paused   bool
 	printers []trayPrinter
+	// setupLabel, when set, is the service setup action shown while
+	// disconnected (Install/Start/Repair Service).
+	setupLabel string
+	// printersDisabled shows the cached printers read-only: while the
+	// tray cannot reach the engine that owns sharing (disconnected,
+	// not standalone fallback), a checkbox click would flip local
+	// state the engine never accepted.
+	printersDisabled bool
 }
 
 // trayActions is what the tray menu can ask the app to do.
@@ -34,6 +42,7 @@ type trayActions interface {
 	setPrinterShared(windowsName string, shared bool)
 	checkForUpdates()
 	openLog()
+	startServiceSetup()
 }
 
 // trayItems builds the menu items for m; clicks go to act. It is pure so
@@ -43,17 +52,26 @@ func trayItems(m trayModel, act trayActions) []*mygo.MenuItem {
 }
 
 func trayItemsLocalized(locale string, m trayModel, act trayActions) []*mygo.MenuItem {
-	return []*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		{Label: localizeFormat(locale, "Open %s", appTitle), Click: func(*mygo.MenuItem, *mygo.Window) { act.show() }},
-		pauseItemLocalized(locale, m.paused, act),
-		mygo.Separator(),
-		{Label: localize(locale, trayPrintersLabel), Submenu: printerItemsLocalized(locale, m.printers, act)},
-		mygo.Separator(),
-		{Label: localize(locale, trayUpdatesLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.checkForUpdates() }},
-		{Label: localize(locale, trayOpenLogLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.openLog() }},
-		mygo.Separator(),
-		{Role: mygo.RoleQuit},
 	}
+	if m.setupLabel != "" {
+		items = append(items, &mygo.MenuItem{
+			Label: localize(locale, m.setupLabel),
+			Click: func(*mygo.MenuItem, *mygo.Window) { act.startServiceSetup() },
+		})
+	} else {
+		items = append(items, pauseItemLocalized(locale, m.paused, act))
+	}
+	return append(items,
+		mygo.Separator(),
+		&mygo.MenuItem{Label: localize(locale, trayPrintersLabel), Submenu: printerItemsLocalized(locale, m.printers, m.printersDisabled, act)},
+		mygo.Separator(),
+		&mygo.MenuItem{Label: localize(locale, trayUpdatesLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.checkForUpdates() }},
+		&mygo.MenuItem{Label: localize(locale, trayOpenLogLabel), Click: func(*mygo.MenuItem, *mygo.Window) { act.openLog() }},
+		mygo.Separator(),
+		&mygo.MenuItem{Role: mygo.RoleQuit},
+	)
 }
 
 func pauseItemLocalized(locale string, paused bool, act trayActions) *mygo.MenuItem {
@@ -67,25 +85,27 @@ func pauseItemLocalized(locale string, paused bool, act trayActions) *mygo.MenuI
 	}
 }
 
-func printerItemsLocalized(locale string, printers []trayPrinter, act trayActions) []*mygo.MenuItem {
+func printerItemsLocalized(locale string, printers []trayPrinter, disabled bool, act trayActions) []*mygo.MenuItem {
 	if len(printers) == 0 {
 		return []*mygo.MenuItem{{Label: localize(locale, trayNoPrinters), Disabled: true}}
 	}
 	items := make([]*mygo.MenuItem, 0, len(printers))
 	for _, p := range printers {
-		items = append(items, printerItem(p, act))
+		items = append(items, printerItem(p, disabled, act))
 	}
 	return items
 }
 
 // printerItem is the sharing checkbox of one printer; a click flips the
-// state the menu was built with.
-func printerItem(p trayPrinter, act trayActions) *mygo.MenuItem {
+// state the menu was built with. Disabled, it shows the cached state
+// read-only while the engine is unreachable.
+func printerItem(p trayPrinter, disabled bool, act trayActions) *mygo.MenuItem {
 	return &mygo.MenuItem{
-		Label:   p.name,
-		Type:    mygo.MenuItemCheckbox,
-		Checked: p.shared,
-		Click:   func(*mygo.MenuItem, *mygo.Window) { act.setPrinterShared(p.name, !p.shared) },
+		Label:    p.name,
+		Type:     mygo.MenuItemCheckbox,
+		Checked:  p.shared,
+		Disabled: disabled,
+		Click:    func(*mygo.MenuItem, *mygo.Window) { act.setPrinterShared(p.name, !p.shared) },
 	}
 }
 
@@ -93,6 +113,12 @@ func printerItem(p trayPrinter, act trayActions) *mygo.MenuItem {
 // Printers page lists, with their sharing state.
 func (a *bridgeApp) trayModel() trayModel {
 	m := trayModel{paused: a.paused}
+	if !a.clientConnected() || a.fallbackActive() {
+		m.setupLabel = a.setupLabel()
+	}
+	// Standalone fallback shares from this app, so its checkboxes stay
+	// live; only a disconnected tray has no engine to accept a flip.
+	m.printersDisabled = !a.clientConnected() && !a.fallbackActive()
 	for _, p := range a.printers {
 		if a.visiblePrinter(p) {
 			m.printers = append(m.printers, trayPrinter{name: p.WindowsName, shared: p.Enabled})

@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
+	"github.com/ilyasaftr/OpenPrintCast/internal/ipc"
 	"github.com/ilyasaftr/OpenPrintCast/internal/reach"
 	"github.com/ilyasaftr/OpenPrintCast/internal/winfw"
 )
@@ -33,6 +33,27 @@ func TestFirstCheckRunsAboutThreeSecondsAfterTheServerReports(t *testing.T) {
 	tt.Frame()
 	if rig.checker.calls != 1 || !tt.HasText(netUnreachableHeadline) {
 		t.Fatalf("calls = %d; texts: %q", rig.checker.calls, tt.Texts())
+	}
+}
+
+func TestCheckAfterFailedListenReportWaitsOutTheGrace(t *testing.T) {
+	rig := newNetRig(t, publicVerdict)
+	tt := ui.NewTester(rig.app.view, 860, 620)
+	tt.Advance(time.Minute)
+	// The handover transient: the service tried to bind while the
+	// fallback still held port 631.
+	rig.app.serviceListen = ipc.ListenStatus{Attempted: true, Err: "the port is already in use by another program"}
+	rig.app.onServerListenChanged()
+	tt.Frame()
+	tt.Advance(netCheckStartDelay)
+	tt.Frame()
+	if rig.checker.calls != 0 {
+		t.Fatal("the check ran at the normal delay despite the failure grace")
+	}
+	tt.Advance(netCheckFailureGrace - netCheckStartDelay)
+	tt.Frame()
+	if rig.checker.calls != 1 {
+		t.Fatalf("calls = %d, want one check after the grace", rig.checker.calls)
 	}
 }
 
@@ -282,10 +303,17 @@ func (c ctxFixer) Apply(ctx context.Context, _ bool) error {
 	return nil
 }
 
-func TestReachListenAdaptsTheServerState(t *testing.T) {
-	shared := bridgenet.NewSharedState(nil, nil)
-	if got := reachListen(shared)(); got.Attempted || got.Listening {
-		t.Fatalf("a fresh server reads as %+v", got)
+func TestServiceReachListenAdaptsTheSnapshot(t *testing.T) {
+	app := newTestApp(t)
+	if got := app.serviceReachListen(); got.Attempted || got.Listening {
+		t.Fatalf("no snapshot reads as %+v", got)
+	}
+	app.serviceListen = ipc.ListenStatus{Attempted: true, Listening: true, Addr: "[::]:631"}
+	if got := app.serviceReachListen(); !got.Attempted || !got.Listening || got.Addr != "[::]:631" {
+		t.Fatalf("snapshot reads as %+v", got)
+	}
+	if got := app.serverLine(); got != "listening on [::]:631" {
+		t.Fatalf("serverLine = %q", got)
 	}
 }
 
@@ -391,5 +419,31 @@ func TestMainHandlesTheCommandLineBeforeTheLock(t *testing.T) {
 	command, lock := strings.Index(text, "runCommandLine("), strings.Index(text, "RequestSingleInstanceLock(")
 	if command < 0 || lock < 0 || command > lock {
 		t.Fatalf("runCommandLine at %d, lock at %d: the command line must come first", command, lock)
+	}
+}
+
+// While disconnected, the last snapshot's listening state is stale and
+// must not feed the checker: the answer is unknown, never OK.
+func TestNetCheckDisconnectedIsUnknownNotOK(t *testing.T) {
+	rig := newNetRig(t, okVerdict)
+	rig.app.serviceListen = ipc.ListenStatus{Attempted: true, Listening: true, Addr: "[::]:631"}
+	rig.app.client.connected.Store(false)
+	if got := rig.app.serviceReachListen(); got.Attempted || got.Listening {
+		t.Fatalf("stale listen state reported while disconnected: %+v", got)
+	}
+	if !rig.app.requestNetCheck(t0, false) {
+		t.Fatal("check did not start")
+	}
+	// The rig runs checks inline; reveal the result.
+	rig.app.network().state.Tick(t0.Add(time.Hour))
+	res := rig.app.network().state.Result()
+	if res.State != reach.StateUnknown || res.Detail != "service disconnected" || res.Problem() {
+		t.Fatalf("disconnected check = %v, want unknown/service disconnected", res)
+	}
+	if rig.checker.calls != 0 {
+		t.Fatalf("checker ran %d times on stale state", rig.checker.calls)
+	}
+	if rig.app.serverLine() != "service disconnected" {
+		t.Fatalf("serverLine = %q", rig.app.serverLine())
 	}
 }

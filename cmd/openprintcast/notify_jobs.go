@@ -51,9 +51,13 @@ func newJobFailureAnnouncer(n notifier, printers printerNamer, paused pausedChec
 func (a *jobFailureAnnouncer) SetEnabled(enabled bool) { a.enabled.Store(enabled) }
 
 // OnJob is the JobLog observer: it notifies only for failed jobs, only
-// when enabled, and not while sharing is paused (rejections are expected).
+// when enabled, and not for pause rejections (they are expected). The
+// job's own reason identifies a pause rejection even when this tray's
+// paused flag has not caught up with a pause made elsewhere yet; the
+// flag covers rejections recorded without that reason.
 func (a *jobFailureAnnouncer) OnJob(job core.JobEntry) {
-	if job.Status != core.JobFailed || !a.enabled.Load() || a.paused.IsPaused() {
+	if job.Status != core.JobFailed || !a.enabled.Load() ||
+		job.Reason == core.ReasonSharingPaused || a.paused.IsPaused() {
 		return
 	}
 	locale := a.locale()

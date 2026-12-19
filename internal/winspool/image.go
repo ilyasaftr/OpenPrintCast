@@ -45,5 +45,6 @@ func decodeImage(data []byte) (image.Image, error) {
 // withinPixelBudget reports whether a width x height image is non-empty and
 // no larger than maxRasterPixels.
 func withinPixelBudget(width, height int) bool {
-	return width > 0 && height > 0 && uint64(width)*uint64(height) <= maxRasterPixels
+	// Division form: no product to overflow, whatever the header claims.
+	return width > 0 && height > 0 && width <= maxRasterPixels/height
 }

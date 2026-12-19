@@ -80,11 +80,12 @@ func (s appUpdateSettings) SetLastChecked(at time.Time) {
 	s.app.trySaveConfig("save last update check")
 }
 
-// autoUpdateCheckChanged applies the automatic-checks switch: it saves the
-// config, then starts or stops the schedule.
+// autoUpdateCheckChanged applies the automatic-checks switch: it saves
+// the per-user preference (never a service setting, so it works
+// unelevated and disconnected), then starts or stops the schedule.
 func (a *bridgeApp) autoUpdateCheckChanged() {
 	a.updateInstallFailed = false
-	a.persistSettings()
+	a.saveConfig("save update switches")
 	a.updates().AutoCheckChanged()
 }
 
@@ -96,7 +97,7 @@ func (a *bridgeApp) updateBetaChanged() {
 		return
 	}
 	a.updateInstallFailed = false
-	a.persistSettings()
+	a.saveConfig("save update switches")
 	mygo.Updater.SetPrereleases(a.cfg.UpdateBeta)
 	a.updates().IncludeBetaChanged()
 }

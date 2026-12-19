@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "పోర్ట్ 631లో వినడం ప్రారంభించలేకపోయింది. దాన్ని ఉపయోగించే ఏదైనా ప్రోగ్రామ్ నుండి నిష్క్రమించి, ఆపై మళ్లీ తనిఖీ చేయండి.",
   "looking_for_printers_added_to_windows": "Windowsకు జోడించబడిన ప్రింటర్‌ల కోసం వెతుకుతోంది",
   "scanning_for_printers_5d92341e": "ప్రింటర్ల కోసం స్కాన్ చేస్తోంది",
-  "not_connected_to_a_network_8e42d189": "నెట్‌వర్క్‌కి కనెక్ట్ చేయబడలేదు."
+  "not_connected_to_a_network_8e42d189": "నెట్‌వర్క్‌కి కనెక్ట్ చేయబడలేదు.",
+  "service_not_running": "OpenPrintCast సేవ నడువడం లేదు, కాబట్టి ప్రింటర్లు భాగస్వామ్యం చేయబడటం లేదు.",
+  "install_service": "సేవను ఇన్‌స్టాల్ చేయండి",
+  "start_service": "సేవను ప్రారంభించండి",
+  "repair_service": "సేవను మరమ్మతు చేయండి",
+  "couldnt_set_up_service": "OpenPrintCast సేవను సెటప్ చేయలేకపోయాం.",
+  "admin_prompt_cancelled": "నిర్వాహక ప్రాంప్ట్ రద్దు చేయబడింది.",
+  "service_disconnected": "సేవ డిస్‌కనెక్ట్ అయింది",
+  "standalone_sharing": "ఈ యాప్ నుండి భాగస్వామ్యం చేస్తోంది. ఎవరూ సైన్ ఇన్ చేయకముందే ప్రింటర్లను భాగస్వామ్యం చేయడానికి సేవను ఇన్‌స్టాల్ చేయండి.",
+  "this_app_can_t_reach_the_service": "ఈ యాప్ OpenPrintCast సేవను చేరుకోలేకపోతోంది, కాబట్టి భాగస్వామ్యాన్ని చూపించలేదు లేదా మార్చలేదు.",
+  "clearing_finished_jobs_needs_administrator": "పూర్తయిన పనులను తుడిచివేయడానికి నిర్వాహక హక్కులు అవసరం. OpenPrintCast ను నిర్వాహకుడిగా నడపండి.",
+  "couldn_t_clear_the_finished_jobs": "పూర్తయిన పనులను తుడిచివేయలేకపోయాం. అవి ఇంకా జాబితాలో ఉన్నాయి.",
+  "restoring_finished_jobs_needs_administrator": "పూర్తయిన పనులను పునరుద్ధరించడానికి నిర్వాహక హక్కులు అవసరం. OpenPrintCast ను నిర్వాహకుడిగా నడపండి.",
+  "couldn_t_restore_the_finished_jobs": "పూర్తయిన పనులను పునరుద్ధరించలేకపోయాం."
 }

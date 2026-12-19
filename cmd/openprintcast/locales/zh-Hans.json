@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "无法监听端口 631。请退出使用该端口的程序，然后重新检查。",
   "looking_for_printers_added_to_windows": "正在查找添加到 Windows 的打印机",
   "scanning_for_printers_5d92341e": "正在扫描打印机",
-  "not_connected_to_a_network_8e42d189": "未连接到网络。"
+  "not_connected_to_a_network_8e42d189": "未连接到网络。",
+  "service_not_running": "OpenPrintCast 服务未运行，因此打印机未共享。",
+  "install_service": "安装服务",
+  "start_service": "启动服务",
+  "repair_service": "修复服务",
+  "couldnt_set_up_service": "无法设置 OpenPrintCast 服务。",
+  "admin_prompt_cancelled": "管理员提示已取消。",
+  "service_disconnected": "服务已断开连接",
+  "standalone_sharing": "正在通过此应用共享。安装服务后，无需登录即可共享打印机。",
+  "this_app_can_t_reach_the_service": "此应用无法连接到 OpenPrintCast 服务，因此无法显示或更改共享。",
+  "clearing_finished_jobs_needs_administrator": "清除已完成的作业需要管理员权限。请以管理员身份运行 OpenPrintCast。",
+  "couldn_t_clear_the_finished_jobs": "无法清除已完成的作业。它们仍在列表中。",
+  "restoring_finished_jobs_needs_administrator": "恢复已完成的作业需要管理员权限。请以管理员身份运行 OpenPrintCast。",
+  "couldn_t_restore_the_finished_jobs": "无法恢复已完成的作业。"
 }

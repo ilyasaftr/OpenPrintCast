@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Impossible d’écouter sur le port 631. Fermez les programmes qui l’utilisent, puis réessayez.",
   "looking_for_printers_added_to_windows": "Recherche des imprimantes ajoutées à Windows",
   "scanning_for_printers_5d92341e": "Recherche des imprimantes",
-  "not_connected_to_a_network_8e42d189": "Non connecté à un réseau."
+  "not_connected_to_a_network_8e42d189": "Non connecté à un réseau.",
+  "service_not_running": "Le service OpenPrintCast n'est pas en cours d'exécution, les imprimantes ne sont donc pas partagées.",
+  "install_service": "Installer le service",
+  "start_service": "Démarrer le service",
+  "repair_service": "Réparer le service",
+  "couldnt_set_up_service": "Impossible de configurer le service OpenPrintCast.",
+  "admin_prompt_cancelled": "L'invite administrateur a été annulée.",
+  "service_disconnected": "Service déconnecté",
+  "standalone_sharing": "Partage depuis cette application. Installez le service pour partager les imprimantes avant toute connexion.",
+  "this_app_can_t_reach_the_service": "Cette application ne peut pas joindre le service OpenPrintCast, elle ne peut donc ni afficher ni modifier le partage.",
+  "clearing_finished_jobs_needs_administrator": "Effacer les tâches terminées nécessite les droits d’administrateur. Exécutez OpenPrintCast en tant qu’administrateur.",
+  "couldn_t_clear_the_finished_jobs": "Impossible d’effacer les tâches terminées. Elles sont toujours affichées.",
+  "restoring_finished_jobs_needs_administrator": "Restaurer les tâches terminées nécessite les droits d’administrateur. Exécutez OpenPrintCast en tant qu’administrateur.",
+  "couldn_t_restore_the_finished_jobs": "Impossible de restaurer les tâches terminées."
 }

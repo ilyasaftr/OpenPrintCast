@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -67,7 +68,7 @@ func acquirePDFInstance() (pdfium.Pdfium, error) {
 // renderPDFPages opens data once. As soon as that same open document yields
 // its page count, the count is reported through ctx, before any page is drawn.
 func renderPDFPages(ctx context.Context, data []byte, width, height int, reverse bool, options core.PrintOptions, draw func(image.Image, int, int) error) error {
-	if width <= 0 || height <= 0 || int64(width)*int64(height) > 50_000_000 {
+	if width <= 0 || height <= 0 || int64(width)*int64(height) > maxRasterPixels {
 		return fmt.Errorf("invalid PDF render dimensions %dx%d", width, height)
 	}
 	instance, err := acquirePDFInstance()
@@ -121,4 +122,42 @@ func drawPDFPages(instance pdfium.Pdfium, document references.FPDF_DOCUMENT, pag
 		return fmt.Errorf("page ranges do not select any PDF pages")
 	}
 	return nil
+}
+
+// pdfFirstPageSize returns the first page's size in hundredths of a
+// millimetre, from the page box PDFium reports (points).
+func pdfFirstPageSize(data []byte) (width, height int, ok bool) {
+	instance, err := acquirePDFInstance()
+	if err != nil {
+		return 0, 0, false
+	}
+	defer instance.Close()
+	doc, err := instance.OpenDocument(&requests.OpenDocument{File: &data})
+	if err != nil {
+		return 0, 0, false
+	}
+	defer instance.FPDF_CloseDocument(&requests.FPDF_CloseDocument{Document: doc.Document})
+	size, err := instance.GetPageSize(&requests.GetPageSize{
+		Page: requests.Page{ByIndex: &requests.PageByIndex{Document: doc.Document, Index: 0}},
+	})
+	if err != nil || size.Width <= 0 || size.Height <= 0 {
+		return 0, 0, false
+	}
+	// 1 point = 25.4/72 mm = 2540/72 hundredths of a millimetre.
+	return int(math.Round(size.Width * 2540 / 72)), int(math.Round(size.Height * 2540 / 72)), true
+}
+
+// pdfFormPaperID matches a PDF's first page against the driver's
+// supported forms within 1mm per side.
+func pdfFormPaperID(printer string, data []byte) (int, bool) {
+	width, height, ok := pdfFirstPageSize(data)
+	if !ok {
+		return 0, false
+	}
+	paperID, ok := matchPaperForSize(platformSupportedMedia(printer), width, height, 100)
+	if ok {
+		componentLogger(componentSpool).Info("pdf page size matched a printer form",
+			"printer", printer, "width", width, "height", height, "paperID", paperID)
+	}
+	return paperID, ok
 }

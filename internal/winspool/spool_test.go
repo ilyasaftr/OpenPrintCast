@@ -2,6 +2,7 @@ package winspool
 
 import (
 	"errors"
+	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,53 @@ func TestUnsupportedRasterReportsUnsupported(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "image/foobar") {
 		t.Fatalf("error should name the unsupported format: %v", err)
+	}
+}
+
+// A full-bleed 100x150mm label at 203dpi drawn against the physical
+// sheet prints 1:1; fitting it in the printable area (the old caller)
+// shrank it by the margins.
+func TestPageDestinationLabelScaleIsOne(t *testing.T) {
+	// 100x150mm at 203dpi = 799x1197 device pixels; 2mm margins.
+	x, y, width, height := pageDestination(799, 1197, 799, 1197, 203, 203, 16, 16)
+	if x != -16 || y != -16 || width != 799 || height != 1197 {
+		t.Fatalf("label destination = %d,%d %dx%d, want 1:1 at -16,-16", x, y, width, height)
+	}
+	// 4x6in at 300dpi likewise.
+	x, y, width, height = pageDestination(1200, 1800, 1200, 1800, 300, 300, 24, 24)
+	if x != -24 || y != -24 || width != 1200 || height != 1800 {
+		t.Fatalf("4x6 destination = %d,%d %dx%d, want 1:1", x, y, width, height)
+	}
+}
+
+func TestMatchPaperForSize(t *testing.T) {
+	sizes := []core.MediaSize{
+		{Width: 10000, Height: 15000, PaperID: 300},
+		{Width: 21000, Height: 29700, PaperID: 9},
+	}
+	// PDF page box exactly 100x150mm, and landscape order.
+	if id, ok := matchPaperForSize(sizes, 10000, 15000, 100); !ok || id != 300 {
+		t.Fatalf("100x150 matched %d, %t", id, ok)
+	}
+	if id, ok := matchPaperForSize(sizes, 15000, 10000, 100); !ok || id != 300 {
+		t.Fatalf("150x100 matched %d, %t", id, ok)
+	}
+	// A4 PDF still matches A4; A6 matches nothing here.
+	if id, ok := matchPaperForSize(sizes, 21000, 29700, 100); !ok || id != 9 {
+		t.Fatalf("A4 matched %d, %t", id, ok)
+	}
+	if _, ok := matchPaperForSize(sizes, 10500, 14800, 100); ok {
+		t.Fatal("A6 matched a form within 1mm")
+	}
+}
+
+// A label PDF (100x150mm page box) reports its size for form matching
+// when the job named no media.
+func TestPDFFirstPageSizeLabel(t *testing.T) {
+	// 100x150mm in points: 283.46 x 425.20.
+	data := pdfWithPages([]pageBox{{width: 283.46, height: 425.2}}, "")
+	width, height, ok := pdfFirstPageSize(data)
+	if !ok || width < 9900 || width > 10100 || height < 14900 || height > 15100 {
+		t.Fatalf("pdfFirstPageSize = %dx%d ok=%t, want about 10000x15000", width, height, ok)
 	}
 }

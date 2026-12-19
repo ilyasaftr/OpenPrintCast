@@ -13,8 +13,13 @@ import (
 // nothing behind, and it only gets its final name once complete.
 type stagedPDF struct {
 	folder string
-	path   string
-	file   *os.File
+	// stagingDir, when set, is a supervisor-owned per-job directory
+	// inside folder: the output is staged there so the supervisor can
+	// remove it even if this process is killed mid-write. Empty means
+	// this process allocates (and owns) its own staging directory.
+	stagingDir string
+	path       string
+	file       *os.File
 }
 
 func (s *stagedPDF) Write(p []byte) (int, error) {
@@ -27,12 +32,17 @@ func (s *stagedPDF) Write(p []byte) (int, error) {
 }
 
 func (s *stagedPDF) create() error {
-	path, err := allocatePDFJobOutput(s.folder)
-	if err != nil {
-		return err
+	if s.stagingDir != "" {
+		s.path = filepath.Join(s.stagingDir, "AirPrint.pdf")
+	} else {
+		path, err := allocatePDFJobOutput(s.folder)
+		if err != nil {
+			return err
+		}
+		s.path = path
 	}
-	s.path = path
-	s.file, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	var err error
+	s.file, err = os.OpenFile(s.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	return err
 }
 
@@ -60,7 +70,8 @@ func (s *stagedPDF) publish(jobName string) (string, error) {
 }
 
 // discard removes whatever the job left in the staging directory. It does
-// nothing once the output has been published.
+// nothing once the output has been published. A supervisor-owned staging
+// directory itself is the supervisor's to remove; only the file goes.
 func (s *stagedPDF) discard() {
 	if s.file != nil {
 		s.file.Close()
@@ -69,7 +80,13 @@ func (s *stagedPDF) discard() {
 	if s.path == "" {
 		return
 	}
-	if err := os.RemoveAll(filepath.Dir(s.path)); err != nil {
+	var err error
+	if s.stagingDir != "" {
+		err = os.Remove(s.path)
+	} else {
+		err = os.RemoveAll(filepath.Dir(s.path))
+	}
+	if err != nil {
 		componentLogger(componentPDF).Warn("remove staged pdf failed", "path", s.path, "err", err)
 	}
 	s.path = ""

@@ -15,6 +15,9 @@ type fakeTrayActions struct{ calls []string }
 func (f *fakeTrayActions) show()         { f.calls = append(f.calls, "show") }
 func (f *fakeTrayActions) togglePaused() { f.calls = append(f.calls, "toggle") }
 func (f *fakeTrayActions) openLog()      { f.calls = append(f.calls, "log") }
+func (f *fakeTrayActions) startServiceSetup() {
+	f.calls = append(f.calls, "setup")
+}
 func (f *fakeTrayActions) checkForUpdates() {
 	f.calls = append(f.calls, "updates")
 }
@@ -133,7 +136,37 @@ func TestSetPrinterSharedPublishesAndPersists(t *testing.T) {
 		t.Fatalf("server sees %d enabled printers, want 2", got)
 	}
 	saved, err := core.LoadConfig(app.store.Location())
-	if err != nil || len(saved.Printers) != 2 || !saved.Printers[1].Enabled {
-		t.Fatalf("not persisted: %+v, %v", saved, err)
+	if err != nil || len(saved.Printers) != 1 || saved.Printers[0].WindowsName != "Microsoft Print to PDF" || !saved.Printers[0].Enabled {
+		t.Fatalf("not persisted (only the edited printer is sent): %+v, %v", saved, err)
+	}
+}
+
+// While disconnected the cached printer checkboxes are read-only: a
+// click would flip local state the engine never accepted. Standalone
+// fallback shares from this app, so its checkboxes stay live.
+func TestTrayPrinterCheckboxesDisabledWhileDisconnected(t *testing.T) {
+	act := &fakeTrayActions{}
+	m := trayModel{setupLabel: repairServiceLabel, printersDisabled: true,
+		printers: []trayPrinter{{"EPSON", true}, {"PDF", false}}}
+	sub := itemByLabel(t, trayItems(m, act), "Printers").Submenu
+	for _, item := range sub {
+		if !item.Disabled {
+			t.Fatalf("disconnected checkbox %q is enabled", item.Label)
+		}
+	}
+	if !sub[0].Checked || sub[1].Checked {
+		t.Fatal("cached sharing state not shown read-only")
+	}
+
+	app := disconnectedApp(t, serviceState{Installed: true, Running: true, State: "running"})
+	if !app.trayModel().printersDisabled {
+		t.Fatal("disconnected tray model leaves checkboxes live")
+	}
+	app.fallback.Store(&fallbackEngine{})
+	if app.trayModel().printersDisabled {
+		t.Fatal("standalone fallback checkboxes must stay live")
+	}
+	if newTestApp(t).trayModel().printersDisabled {
+		t.Fatal("connected tray checkboxes must stay live")
 	}
 }

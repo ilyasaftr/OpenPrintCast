@@ -118,7 +118,8 @@ func TestCompactFailedRowShowsItsReasonWithoutHovering(t *testing.T) {
 	if tt.HasText("Cancel job broken.pdf") {
 		t.Error("a failed job offers Cancel")
 	}
-	// Failed rows are taller, the others keep their height, and Status and Cancel stay in view.
+	// Every compact row is the same height — the reason line's space is
+	// reserved in rows without one — and Status and Cancel stay in view.
 	done, _ := tt.Find("invoice.pdf")
 	older, _ := tt.Find("older.pdf")
 	failedDoc, _ := tt.Find("broken.pdf")
@@ -126,10 +127,91 @@ func TestCompactFailedRowShowsItsReasonWithoutHovering(t *testing.T) {
 	if !okCancel || cancel.X+cancel.W > 640 {
 		t.Errorf("Cancel is missing or outside the window: %v", cancel)
 	}
-	if failedRow, plainRow := done.Y-failedDoc.Y, older.Y-done.Y; failedRow <= plainRow {
-		t.Errorf("a failed row (%v high) is not taller than a completed one (%v)", failedRow, plainRow)
+	if failedRow, plainRow := done.Y-failedDoc.Y, older.Y-done.Y; failedRow != plainRow {
+		t.Errorf("compact rows differ in height: failed %v, completed %v", failedRow, plainRow)
 	}
 	snapshot(t, tt, "jobs-compact-failed")
 	tt.SetDark(true)
 	snapshot(t, tt, "jobs-compact-failed-dark")
+}
+
+// TestJobsCompactRowsDoNotShiftWhenAJobFails: in the compact layout a
+// printing job that fails gains an inline reason and loses Cancel; the
+// rows below it must not move.
+func TestJobsCompactRowsDoNotShiftWhenAJobFails(t *testing.T) {
+	app, live := newJobsApp(t, &fakeCanceler{})
+	tt := ui.NewTester(app.view, 640, 460)
+	tt.Frame()
+	below := map[string]ui.Rect{}
+	for _, doc := range []string{"broken.pdf", "invoice.pdf"} {
+		r, ok := tt.Find(doc)
+		if !ok {
+			t.Fatalf("%s missing", doc)
+		}
+		below[doc] = r
+	}
+	if !app.shared.Jobs.Update(live.ID, core.JobFailed, failureReason) {
+		t.Fatal("live job did not fail")
+	}
+	tt.Frame()
+	for doc, want := range below {
+		got, ok := tt.Find(doc)
+		if !ok || got != want {
+			t.Errorf("%s moved when the job above failed: %v -> %v", doc, want, got)
+		}
+	}
+}
+
+// TestCancelButtonStaysAnchoredAcrossStatuses: Pending and Printing have
+// different label widths; Cancel sits at the status cell's trailing edge
+// in both, at both window sizes.
+func TestCancelButtonStaysAnchoredAcrossStatuses(t *testing.T) {
+	for _, size := range [][2]int{{860, 620}, {640, 460}} {
+		app, live := newJobsApp(t, &fakeCanceler{})
+		if !app.shared.Jobs.Update(live.ID, core.JobPending, "") {
+			// Update only moves unfinished jobs; printing -> pending is
+			// still unfinished, so this must succeed.
+			t.Fatal("live job did not go back to pending")
+		}
+		tt := ui.NewTester(app.view, size[0], size[1])
+		tt.Frame()
+		pending, ok := tt.Find("Cancel job report.pdf")
+		if !ok {
+			t.Fatalf("%dx%d: no Cancel for the pending job", size[0], size[1])
+		}
+		if !app.shared.Jobs.Update(live.ID, core.JobPrinting, "") {
+			t.Fatal("live job did not start printing")
+		}
+		tt.Frame()
+		printing, ok := tt.Find("Cancel job report.pdf")
+		if !ok || printing != pending {
+			t.Errorf("%dx%d: Cancel moved between Pending and Printing: %v -> %v", size[0], size[1], pending, printing)
+		}
+	}
+}
+
+// TestJobsToolbarStaysPutBetweenEmptyAndList: the caption and Clear
+// Finished keep their geometry whether the table or the empty state is
+// under them, and whether Clear Finished is enabled.
+func TestJobsToolbarStaysPutBetweenEmptyAndList(t *testing.T) {
+	app := newTestApp(t)
+	app.shared = bridgenet.NewSharedState(app.printers, nil)
+	app.tab = tabJobs
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.Frame()
+	caption, _ := tt.Find("Latest jobs from your devices, newest first.")
+	clear, ok := tt.AccessByRole(ui.RoleButton, "Clear Finished")
+	if !ok {
+		t.Fatal("Clear Finished missing on the empty page")
+	}
+	job := core.NewJobEntry("printer-epson", "Agung", "invoice.pdf", 2)
+	job.SetStatus(core.JobCompleted)
+	app.shared.Jobs.Push(job)
+	tt.Frame()
+	if got, _ := tt.Find("Latest jobs from your devices, newest first."); got != caption {
+		t.Errorf("caption moved when the first job arrived: %v -> %v", caption, got)
+	}
+	if got, ok := tt.AccessByRole(ui.RoleButton, "Clear Finished"); !ok || got.Bounds != clear.Bounds {
+		t.Errorf("Clear Finished moved when it became enabled: %v -> %v", clear.Bounds, got.Bounds)
+	}
 }

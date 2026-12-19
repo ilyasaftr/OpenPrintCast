@@ -30,12 +30,22 @@ func main() {
 		_ = logs.Close()
 		os.Exit(1)
 	}
+	// A clean return still gets a line: a window that closes on its
+	// own must leave evidence of whether the event loop quit, rather
+	// than ending the log at "tray ready".
+	componentLogger(componentApp).Info("openprintcast exited")
 }
 
 // startLogging installs the process logger. When it cannot start, the app
 // keeps running on the default logger and gets a logger that does nothing.
 func startLogging() loggerHandle {
-	logs, err := applog.Init(applog.Options{})
+	return startLoggingAt("")
+}
+
+// startLoggingAt is startLogging with an explicit log directory; service
+// mode passes the machine-wide data dir, "" keeps the per-user default.
+func startLoggingAt(dir string) loggerHandle {
+	logs, err := applog.Init(applog.Options{Dir: dir})
 	if err != nil {
 		componentLogger(componentApp).Warn("file logging unavailable", "err", err)
 		return nopLogControl{}

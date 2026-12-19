@@ -10,6 +10,12 @@ import (
 
 const printerSheetWidth = 460
 
+// sheetScrollHeight is the tab content's fixed height (shrinking on
+// a short window): switching to Supply Levels, or compatibility and
+// supply readings arriving, scrolls inside it instead of moving the
+// Cancel/Done row or resizing the sheet.
+const sheetScrollHeight = 360
+
 func (a *bridgeApp) openPrinterSheet(p *core.PrinterInfo) {
 	a.editingPrinter = p.WindowsName
 	a.draftName, a.draftLocation = p.AirPrintName, p.Location
@@ -41,7 +47,7 @@ func (a *bridgeApp) commitPrinterSheet(c *ui.Context, p *core.PrinterInfo) {
 	name, nowHidden := p.WindowsName, wasVisible && !a.visiblePrinter(*p)
 	a.printerDialogOpen = false
 	orderPrinters(a.printers)
-	a.printersChanged()
+	a.printersChanged(name)
 	if nowHidden {
 		c.Toast(localizeFormat(c.Locale(), "%s is now hidden. Turn on Show virtual printers to see it.", name))
 	}
@@ -66,7 +72,7 @@ func (a *bridgeApp) viewPrinterDialog(c *ui.Context) {
 		ui.Segmented(c.Key("sheet-tab"), &a.sheetTab, localize(c.Locale(), "General"), localize(c.Locale(), "Supply Levels")).Margin(sectionGap, 0, controlGap, 0)
 		// The tab content scrolls when the window is too small for it, so
 		// the buttons underneath stay reachable on the smallest windows.
-		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Children(func() {
+		ui.Scroll(c).Height(sheetScrollHeight).Shrink(1).MinHeight(0).Padding(0, scrollbarGutter, 0, 0).Children(func() {
 			if a.sheetTab == 0 {
 				ui.Column(c.Key("sheet-general")).Gap(sectionGap).Children(func() {
 					if a.sheetFields(c, p, nameErr) {
@@ -105,7 +111,7 @@ func (a *bridgeApp) sheetHeader(c *ui.Context, p *core.PrinterInfo) {
 // reports whether Enter was pressed in an input with a valid name.
 func (a *bridgeApp) sheetFields(c *ui.Context, p *core.PrinterInfo, nameErr string) (submitted bool) {
 	ui.Column(c).Gap(sectionGap).Children(func() {
-		ui.Field(c, localize(c.Locale(), "Name on devices"), func() {
+		nameField := ui.Field(c, localize(c.Locale(), "Name on devices"), func() {
 			in := ui.TextInput(c, &a.draftName).Placeholder(p.WindowsName)
 			// Focus is given one frame after opening, not on the frame the
 			// sheet is born: focus that moves on the born frame is what the
@@ -120,7 +126,15 @@ func (a *bridgeApp) sheetFields(c *ui.Context, p *core.PrinterInfo, nameErr stri
 			if in.Submitted() && nameErr == "" {
 				submitted = true
 			}
-		}).Description(localize(c.Locale(), "Shown on iPhone, iPad, Mac and Android. Leave empty to use the Windows name.")).Error(localize(c.Locale(), nameErr))
+		})
+		// The error takes the description's place, both two caption
+		// lines, so a too-long name does not push Location and
+		// everything below it down.
+		if nameErr != "" {
+			nameField.Error(localize(c.Locale(), nameErr))
+		} else {
+			nameField.Description(localize(c.Locale(), "Shown on iPhone, iPad, Mac and Android. Leave empty to use the Windows name."))
+		}
 		ui.Field(c, localize(c.Locale(), "Location"), func() {
 			in := ui.TextInput(c, &a.draftLocation).Placeholder(localize(c.Locale(), "For example: Office, 2nd floor"))
 			if in.Submitted() && nameErr == "" {
@@ -137,10 +151,14 @@ func (a *bridgeApp) sheetFields(c *ui.Context, p *core.PrinterInfo, nameErr stri
 // keyboard and screen reader, which hear the reason as its description.
 func (a *bridgeApp) sheetButtons(c *ui.Context, nameErr string) (done bool) {
 	ui.Row(c).Gap(controlGap).Justify(ui.End).Margin(sheetButtonsTop, 0, 0, 0).Children(func() {
-		if ui.Button(c, localize(c.Locale(), "Cancel")).Clicked() {
+		// One width and height for both, primary border or not, so
+		// Done becoming unavailable (invalid name) moves nothing.
+		width := stableButtonWidth(c, localize(c.Locale(), "Cancel"), localize(c.Locale(), "Done"))
+		height := stableButtonHeight(c)
+		if ui.Button(c, localize(c.Locale(), "Cancel")).Width(width).Height(height).Clicked() {
 			a.printerDialogOpen = false
 		}
-		button := ui.PrimaryButton(c, localize(c.Locale(), "Done")).AccessDisabled(nameErr != "")
+		button := ui.PrimaryButton(c, localize(c.Locale(), "Done")).Width(width).Height(height).AccessDisabled(nameErr != "")
 		if nameErr != "" {
 			button.Description(nameErr)
 		}

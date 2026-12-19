@@ -585,3 +585,44 @@ func TestOrdinaryPDFOutputStaysInTheBridgeLocation(t *testing.T) {
 		t.Fatalf("job directory missing: %v", err)
 	}
 }
+
+// A supervisor-owned staging directory holds the partial output while
+// the job runs; publishing still lands in the destination folder and
+// leaves no staged file behind. A staging directory outside the
+// destination is refused.
+func TestFolderJobStagedInSupervisorDirectory(t *testing.T) {
+	folder := t.TempDir()
+	staging, err := os.MkdirTemp(folder, "job-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := pdfWithPages(fivePages[:1], "")
+	err = NewSystemBackend().SpoolFolderJobStagedContext(
+		context.Background(), source, "application/pdf", core.PrintOptions{}, folder, "a.pdf", staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(staging, "AirPrint.pdf")); !os.IsNotExist(err) {
+		t.Errorf("staged file left behind: %v", err)
+	}
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published := 0
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".pdf") {
+			published++
+		}
+	}
+	if published != 1 {
+		t.Errorf("folder entries = %v, want one published PDF", entries)
+	}
+
+	outside := t.TempDir()
+	err = NewSystemBackend().SpoolFolderJobStagedContext(
+		context.Background(), source, "application/pdf", core.PrintOptions{}, folder, "a.pdf", outside)
+	if err == nil {
+		t.Error("staging directory outside the destination folder accepted")
+	}
+}

@@ -168,3 +168,21 @@ func makeEpsonL3210StandardMode() []byte {
 	buf[epsonL3210ModeTailOffset] = 1
 	return buf
 }
+
+// A leftover driver scaling percentage must not shrink label jobs:
+// applyDevModeOptions forces dmScale to 100 and the honored check
+// verifies the driver kept it.
+func TestApplyDevModeOptionsResetsScale(t *testing.T) {
+	mode := &printerDevMode{fields: dmScale | dmCopies, scale: 94, copies: 1}
+	request, err := applyDevModeOptions("Label", mode, core.PrintOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode.scale != 100 || !request.honoredBy(mode) {
+		t.Fatalf("scale = %d, honored = %t, want 100 and honored", mode.scale, request.honoredBy(mode))
+	}
+	mode.scale = 94 // driver silently kept its scaling
+	if request.honoredBy(mode) {
+		t.Fatal("honoredBy accepted a driver that kept 94% scaling")
+	}
+}

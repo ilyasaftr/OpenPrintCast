@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "631 numaralı bağlantı noktası üzerinde dinleme başlatılamadı. Onu kullanan herhangi bir programdan çıkın ve tekrar kontrol edin.",
   "looking_for_printers_added_to_windows": "Windows'a eklenen yazıcılar aranıyor",
   "scanning_for_printers_5d92341e": "Yazıcılar taranıyor",
-  "not_connected_to_a_network_8e42d189": "Bir ağa bağlı değil."
+  "not_connected_to_a_network_8e42d189": "Bir ağa bağlı değil.",
+  "service_not_running": "OpenPrintCast hizmeti çalışmıyor, bu yüzden yazıcılar paylaşılmıyor.",
+  "install_service": "Hizmeti Yükle",
+  "start_service": "Hizmeti Başlat",
+  "repair_service": "Hizmeti Onar",
+  "couldnt_set_up_service": "OpenPrintCast hizmeti kurulamadı.",
+  "admin_prompt_cancelled": "Yönetici istemi iptal edildi.",
+  "service_disconnected": "Hizmet bağlantısı kesildi",
+  "standalone_sharing": "Bu uygulamadan paylaşılıyor. Kimse oturum açmadan önce yazıcıları paylaşmak için hizmeti kurun.",
+  "this_app_can_t_reach_the_service": "Bu uygulama OpenPrintCast hizmetine ulaşamıyor, bu yüzden paylaşımı gösteremiyor veya değiştiremiyor.",
+  "clearing_finished_jobs_needs_administrator": "Biten işleri temizlemek yönetici hakları gerektirir. OpenPrintCast'i yönetici olarak çalıştırın.",
+  "couldn_t_clear_the_finished_jobs": "Biten işler temizlenemedi. Hâlâ listede duruyorlar.",
+  "restoring_finished_jobs_needs_administrator": "Biten işleri geri yüklemek yönetici hakları gerektirir. OpenPrintCast'i yönetici olarak çalıştırın.",
+  "couldn_t_restore_the_finished_jobs": "Biten işler geri yüklenemedi."
 }

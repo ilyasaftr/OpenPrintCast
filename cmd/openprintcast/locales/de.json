@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Konnte nicht mit dem Abhören von Port 631 beginnen. Beenden Sie alle Programme, die ihn verwenden, und überprüfen Sie es dann erneut.",
   "looking_for_printers_added_to_windows": "Suche nach Druckern, die zu Windows hinzugefügt wurden",
   "scanning_for_printers_5d92341e": "Suche nach Druckern",
-  "not_connected_to_a_network_8e42d189": "Nicht mit einem Netzwerk verbunden."
+  "not_connected_to_a_network_8e42d189": "Nicht mit einem Netzwerk verbunden.",
+  "service_not_running": "Der OpenPrintCast-Dienst läuft nicht, daher werden keine Drucker freigegeben.",
+  "install_service": "Dienst installieren",
+  "start_service": "Dienst starten",
+  "repair_service": "Dienst reparieren",
+  "couldnt_set_up_service": "Der OpenPrintCast-Dienst konnte nicht eingerichtet werden.",
+  "admin_prompt_cancelled": "Die Administratorabfrage wurde abgebrochen.",
+  "service_disconnected": "Dienst getrennt",
+  "standalone_sharing": "Freigabe über diese App. Installieren Sie den Dienst, um Drucker schon vor der Anmeldung freizugeben.",
+  "this_app_can_t_reach_the_service": "Diese App erreicht den OpenPrintCast-Dienst nicht, daher kann sie die Freigabe weder anzeigen noch ändern.",
+  "clearing_finished_jobs_needs_administrator": "Das Löschen abgeschlossener Jobs erfordert Administratorrechte. Führen Sie OpenPrintCast als Administrator aus.",
+  "couldn_t_clear_the_finished_jobs": "Die abgeschlossenen Jobs konnten nicht gelöscht werden. Sie sind noch aufgeführt.",
+  "restoring_finished_jobs_needs_administrator": "Das Wiederherstellen abgeschlossener Jobs erfordert Administratorrechte. Führen Sie OpenPrintCast als Administrator aus.",
+  "couldn_t_restore_the_finished_jobs": "Die abgeschlossenen Jobs konnten nicht wiederhergestellt werden."
 }

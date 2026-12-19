@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "لا يمكن بدء الاستماع عبر المنفذ 631. قم بإنهاء أي برنامج يستخدمه، ثم تحقق مرة أخرى.",
   "looking_for_printers_added_to_windows": "البحث عن الطابعات المضافة إلى Windows",
   "scanning_for_printers_5d92341e": "البحث عن الطابعات",
-  "not_connected_to_a_network_8e42d189": "غير متصل بالشبكة."
+  "not_connected_to_a_network_8e42d189": "غير متصل بالشبكة.",
+  "service_not_running": "خدمة OpenPrintCast مش شغالة، فالطابعات مش بتتشارك.",
+  "install_service": "ثبّت الخدمة",
+  "start_service": "شغّل الخدمة",
+  "repair_service": "صلّح الخدمة",
+  "couldnt_set_up_service": "مقدرناش نجهّز خدمة OpenPrintCast.",
+  "admin_prompt_cancelled": "تم إلغاء طلب المسؤول.",
+  "service_disconnected": "الخدمة مش متصلة",
+  "standalone_sharing": "المشاركة شغالة من التطبيق ده. ثبّت الخدمة عشان تشارك الطابعات قبل ما حد يسجل دخول.",
+  "this_app_can_t_reach_the_service": "التطبيق ده مش قادر يوصل لخدمة OpenPrintCast، فمش هيقدر يعرض المشاركة أو يغيّرها.",
+  "clearing_finished_jobs_needs_administrator": "مسح المهام اللي خلصت محتاج صلاحيات مسؤول. شغّل OpenPrintCast كمسؤول.",
+  "couldn_t_clear_the_finished_jobs": "ما قدرناش نمسح المهام اللي خلصت. لسه موجودة في القائمة.",
+  "restoring_finished_jobs_needs_administrator": "استرجاع المهام اللي خلصت محتاج صلاحيات مسؤول. شغّل OpenPrintCast كمسؤول.",
+  "couldn_t_restore_the_finished_jobs": "ما قدرناش نسترجع المهام اللي خلصت."
 }

@@ -15,6 +15,16 @@ import (
 const (
 	dpiStep       = 10
 	dpiFieldWidth = 120
+	// languageSelectWidth fits the longest language label ("Naijá
+	// (Nigerian Pidgin)"): the select keeps one width whatever is
+	// chosen, so its leading edge and the text column beside it
+	// never move when the selection changes.
+	languageSelectWidth = 200
+	// notifyDetailMinHeight reserves two caption lines for the
+	// notification detail: the blocked/unsupported wording wraps to
+	// a second line where the normal wording fits on one, and the
+	// groups below must not move when that state changes.
+	notifyDetailMinHeight = 34
 )
 
 // Printing group wording for the supply-level switch.
@@ -45,12 +55,12 @@ func (a *bridgeApp) printingSettingsGroup(c *ui.Context) {
 	listGroupInset(c, settingInset,
 		func() {
 			settingRow(c, "Reverse page order", "Print pages last to first, for printers that stack paper face up.", func() {
-				a.settingSwitch(c, &a.reversePageOrder, "Reverse page order")
+				a.settingSwitch(c, &a.reversePageOrder, "Reverse page order", a.reversePageOrderChanged)
 			})
 		},
 		func() {
 			settingRow(c, "Auto-rotate to fit", "Rotate pages to match the paper orientation.", func() {
-				a.settingSwitch(c, &a.autoRotateToFit, "Auto-rotate to fit")
+				a.settingSwitch(c, &a.autoRotateToFit, "Auto-rotate to fit", a.autoRotateToFitChanged)
 			})
 		},
 		func() {
@@ -73,7 +83,7 @@ func (a *bridgeApp) languageGroup(c *ui.Context) {
 	listGroupInset(c, settingInset, func() {
 		settingRow(c, "Language", "Choose the language used by OpenPrintCast.", func() {
 			selected := localize(c.Locale(), languageChoiceLabel(a.cfg.Language))
-			if ui.Select(c, &selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).Changed() {
+			if ui.Select(c, &selected, languageLabels(c.Locale())).Label(localize(c.Locale(), "Language")).Width(languageSelectWidth).Changed() {
 				a.changeLanguage(languageIDForLabel(c.Locale(), selected))
 			}
 		})
@@ -87,10 +97,11 @@ func (a *bridgeApp) changeLanguage(id string) {
 	a.syncTray()
 }
 
-// settingSwitch is a switch bound to a render setting that persists on change.
-func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string) {
+// settingSwitch is a switch bound to a render setting; changed saves
+// just that setting.
+func (a *bridgeApp) settingSwitch(c *ui.Context, value *bool, label string, changed func()) {
 	if ui.Switch(c, value).Label(localize(c.Locale(), label)).Changed() {
-		a.persistSettings()
+		changed()
 	}
 }
 
@@ -99,7 +110,7 @@ func (a *bridgeApp) qualityControl(c *ui.Context) {
 	dpi := float64(a.maxRenderDPI)
 	if ui.NumberInput(c, &dpi, core.MinRenderDPI, core.MaxRenderDPI, dpiStep).Label(localize(c.Locale(), "Maximum quality in DPI")).Width(dpiFieldWidth).Changed() {
 		a.maxRenderDPI = core.ClampRenderDPI(int(math.Round(dpi)))
-		a.persistSettings()
+		a.maxRenderDPIChanged()
 	}
 	translatedText(c, "DPI").TextColor(c.Theme().TextMuted)
 }
@@ -108,7 +119,10 @@ func (a *bridgeApp) qualityControl(c *ui.Context) {
 func (a *bridgeApp) notificationsGroup(c *ui.Context) {
 	groupHeader(c, "Notifications", nil)
 	listGroupInset(c, settingInset, func() {
-		settingRow(c, notifyOnFailureLabel, localizedNotifyDetail(c.Locale(), a.notifyHealth), func() {
+		settingRowDetails(c, notifyOnFailureLabel, func() {
+			captionText(c, localizedNotifyDetail(c.Locale(), a.notifyHealth), c.Theme().TextMuted).
+				MinHeight(notifyDetailMinHeight)
+		}, func() {
 			if ui.Switch(c, &a.cfg.NotifyOnFailure).Label(localize(c.Locale(), notifyOnFailureLabel)).Changed() {
 				a.notifyOnFailureChanged()
 			}
@@ -179,6 +193,8 @@ func (a *bridgeApp) aboutGroup(c *ui.Context) {
 	groupHeader(c, "About", nil)
 	listGroupInset(c, settingInset,
 		func() { valueRow(c, "Version", version) },
-		func() { valueRow(c, "Settings file", a.store.Location()) },
-		func() { valueRow(c, "Log file", orDefault(a.logger().CurrentPath(), noLogFileText)) })
+		func() { valueRow(c, "Settings file", orDefault(a.serviceConfigPath, a.store.Location())) },
+		func() {
+			valueRow(c, "Log file", orDefault(a.serviceLogPath(), orDefault(a.logger().CurrentPath(), noLogFileText)))
+		})
 }

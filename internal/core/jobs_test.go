@@ -419,3 +419,28 @@ func TestJobLogConcurrentSetPages(t *testing.T) {
 		t.Fatalf("Pages = %d, want 9", got)
 	}
 }
+
+// The receipt's wire form carries each job's predecessor, so an Undo
+// over IPC restores the original order around jobs that stayed.
+func TestClearedJobsWireFormPreservesPositions(t *testing.T) {
+	log := &JobLog{}
+	log.Push(JobEntry{ID: "f1", Status: JobCompleted})
+	log.Push(JobEntry{ID: "p1", Status: JobPrinting})
+	log.Push(JobEntry{ID: "f2", Status: JobFailed})
+	cleared := log.TakeFinished()
+	items := cleared.Items()
+	if len(items) != 2 || items[0].Entry.ID != "f1" || items[0].After != "" ||
+		items[1].Entry.ID != "f2" || items[1].After != "p1" {
+		t.Fatalf("receipt = %+v", items)
+	}
+	if added := log.Reinstate(ClearedJobsFromItems(items)); added != 2 {
+		t.Fatalf("reinstated %d, want 2", added)
+	}
+	got := log.List()
+	if len(got) != 3 || got[0].ID != "f1" || got[1].ID != "p1" || got[2].ID != "f2" {
+		t.Fatalf("order = %v, want f1 p1 f2", got)
+	}
+	if removed := log.RemoveIDs(map[string]bool{"f2": true, "gone": true}); removed != 1 || len(log.List()) != 2 {
+		t.Fatalf("RemoveIDs removed %d, list %v", removed, log.List())
+	}
+}

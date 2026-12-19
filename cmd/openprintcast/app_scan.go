@@ -1,40 +1,19 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/egoist/mygo"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
-	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
 )
 
-// errNoSpooler is the scan failure when the app has no spooler to ask.
-var errNoSpooler = errors.New("no spooler backend")
-
-// printerScanner reads the printers Windows lists right now, as freshly
-// seeded records. Saved choices are applied later on the UI thread; the
-// saved selection only helps choose a representative for duplicate queues.
-// It may be slow, so it runs off the UI thread.
+// printerScanner reads the printers the service lists right now, as
+// freshly seeded records. Saved choices are applied later on the UI
+// thread. It may be slow, so it runs off the UI thread.
 type printerScanner interface {
 	Scan() ([]core.PrinterInfo, error)
-}
-
-// spoolerScanner is the production printerScanner over the spooler backend.
-type spoolerScanner struct {
-	backend winspool.Backend
-	host    string
-	saved   []core.PrinterEntry
-}
-
-// Scan enumerates the spooler.
-func (s spoolerScanner) Scan() ([]core.PrinterInfo, error) {
-	if s.backend == nil {
-		return nil, errNoSpooler
-	}
-	return seedPrintersWithSaved(s.backend, s.host, s.saved), nil
 }
 
 // scanRunner runs work off the UI thread and then done on it.
@@ -57,12 +36,25 @@ func (a *bridgeApp) scanState() *scanState {
 	return a.scans
 }
 
-// printerScanner is the scanner in use: the injected one, else the spooler.
+// printerScanner is the scanner in use: the injected one, else the
+// service over IPC.
 func (a *bridgeApp) printerScanner() printerScanner {
 	if a.scanner != nil {
 		return a.scanner
 	}
-	return spoolerScanner{backend: a.backend, host: a.host, saved: a.cfg.Printers}
+	return ipcScanner{client: a.client}
+}
+
+// ipcScanner asks the engine to re-enumerate its printers: the service
+// owns discovery, so Scan Again is a request, not a local enumeration.
+type ipcScanner struct{ client *trayClient }
+
+func (s ipcScanner) Scan() ([]core.PrinterInfo, error) {
+	var wire []ipcPrinter
+	if err := s.client.Call("printers.rescan", nil, &wire); err != nil {
+		return nil, err
+	}
+	return printersFromIPC(wire), nil
 }
 
 // scanRunner is the runner in use: the injected one, else a goroutine.
@@ -81,6 +73,7 @@ func (a *bridgeApp) startScan(now time.Time) bool {
 	if !a.scanState().Begin(now) {
 		return false
 	}
+	a.scanSavedAtStart = append([]core.PrinterEntry{}, a.cfg.Printers...)
 	a.requestNetCheck(now, false)
 	var (
 		printers []core.PrinterInfo
@@ -92,7 +85,7 @@ func (a *bridgeApp) startScan(now time.Time) bool {
 }
 
 // safeScan runs the scanner and turns a panic into a failure, so a fault
-// in the spooler enumeration cannot take the app down from its goroutine.
+// in the scan cannot take the app down from its goroutine.
 func safeScan(scanner printerScanner) (printers []core.PrinterInfo, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -110,26 +103,75 @@ func safeScan(scanner printerScanner) (printers []core.PrinterInfo, err error) {
 func (a *bridgeApp) finishScan(printers []core.PrinterInfo, err error) {
 	outcome := a.applyScan(printers, err)
 	a.scanState().Finish(outcome)
+	if err == nil && !outcome.failed {
+		// The engine applied and persisted its saved choices during
+		// the rescan; that acknowledgement orders this result against
+		// snapshots still in flight, and a fresh snapshot reconciles
+		// the mirror (details, verdicts) with the engine.
+		a.markMutationAcked()
+		a.requestServiceRefresh()
+	}
 	a.printerStatus.Nudge()
 	a.printerCompat.Nudge()
 	a.invalidateWindow()
 }
 
-// applyScan replaces the printer list with a scan's result and reports what
-// changed. A failed scan, or a first empty answer after printers were
-// listed (the spooler reports its own failures as an empty list), leaves
-// the list and the saved choices alone; a second empty answer in a row is
+// applyScan replaces the printer list with a scan's result and reports
+// what changed. The engine's result is authoritative: it already
+// overlays and persists the saved choices, so the tray must not replay
+// its cached choices back through printers.set — another client's
+// newer choice would be overwritten by this tray's stale cache. The
+// one exception is a choice changed in this tray while the scan ran,
+// which the result cannot reflect yet; only those entries overlay,
+// locally, and the refresh after the scan reconciles with the engine.
+// A failed scan, or a first empty answer after printers were listed
+// (the spooler reports its own failures as an empty list), leaves the
+// list and the saved choices alone; a second empty answer in a row is
 // believed.
 func (a *bridgeApp) applyScan(scanned []core.PrinterInfo, err error) scanOutcome {
 	if a.rejectScan(scanned, err) {
 		return scanOutcome{failed: true, total: len(a.visibleNames(a.printers))}
 	}
-	next := applySavedPrinters(scanned, a.cfg.Printers)
+	changed := a.changedSavedSinceScan()
+	a.scanSavedAtStart = nil // the capture is consumed by this result
+	next := applySavedPrinters(scanned, changed)
 	orderPrinters(next)
 	before, after := a.visibleNames(a.printers), a.visibleNames(next)
 	a.printers = next
-	a.printersChanged()
+	a.publishPrintersMirror()
+	a.syncTray()
 	return diffNames(before, after)
+}
+
+// changedSavedSinceScan is the saved printer entries that differ from
+// when the running scan began: edits made in this tray mid-scan. With
+// no scan in flight it is empty, so a scan result stands as returned.
+func (a *bridgeApp) changedSavedSinceScan() []core.PrinterEntry {
+	if a.scanSavedAtStart == nil {
+		return nil
+	}
+	before := make(map[string]core.PrinterEntry, len(a.scanSavedAtStart))
+	for _, entry := range a.scanSavedAtStart {
+		before[windowsNameKey(entry.WindowsName)] = entry
+	}
+	var changed []core.PrinterEntry
+	for _, entry := range a.cfg.Printers {
+		if old, ok := before[windowsNameKey(entry.WindowsName)]; !ok || !printerEntryEqual(old, entry) {
+			changed = append(changed, entry)
+		}
+	}
+	return changed
+}
+
+func printerEntryEqual(a, b core.PrinterEntry) bool {
+	if a.WindowsName != b.WindowsName || a.AirPrintName != b.AirPrintName ||
+		a.Location != b.Location || a.Enabled != b.Enabled {
+		return false
+	}
+	if (a.VirtualOverride == nil) != (b.VirtualOverride == nil) {
+		return false
+	}
+	return a.VirtualOverride == nil || *a.VirtualOverride == *b.VirtualOverride
 }
 
 // rejectScan reports whether a scan result must not replace the list, and

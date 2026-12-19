@@ -9,9 +9,6 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/winspool"
 )
 
-// statusPollInterval is how often the spooler is asked about each printer.
-const statusPollInterval = 5 * time.Second
-
 // printerCondition is what the spooler last reported about one printer:
 // its coarse state and, when the backend offers them, IPP reason keywords.
 type printerCondition struct {
@@ -57,12 +54,16 @@ func (s *nameSnapshot) Get() []string {
 	return slices.Clone(s.names)
 }
 
-// statusMonitor polls printer conditions off the UI thread and caches them
-// by Windows printer name, so the view only ever reads the cache.
+// statusMonitor caches printer conditions by Windows printer name, so
+// the view only ever reads the cache. In production the service feeds
+// it through applyDetails; Run polls a local source in tests.
 type statusMonitor struct {
 	src      statusSource
 	reasons  reasonSource
 	onChange func()
+	// onNudge, when set, replaces the wake channel: the tray asks the
+	// service for a fresh snapshot instead of polling a local backend.
+	onNudge func()
 	// wake asks Run to poll now instead of at the next tick; it holds at
 	// most one pending request.
 	wake chan struct{}
@@ -90,6 +91,28 @@ func (m *statusMonitor) Condition(name string) (printerCondition, bool) {
 	defer m.mu.Unlock()
 	c, ok := m.cache[name]
 	return c, ok
+}
+
+// applyDetails replaces the cache from the service's snapshot details,
+// calling onChange when a condition changed. It is how the tray learns
+// printer conditions now that the service owns the spooler queries.
+func (m *statusMonitor) applyDetails(details []ipcPrinterDetails) {
+	next := make(map[string]printerCondition, len(details))
+	for _, d := range details {
+		next[d.WindowsName] = printerCondition{status: winspool.PrinterStatus(d.Status), reasons: d.Reasons}
+	}
+	m.mu.Lock()
+	changed := len(next) != len(m.cache)
+	for name, c := range next {
+		if old, ok := m.cache[name]; !ok || !old.equal(c) {
+			changed = true
+		}
+	}
+	m.cache = next
+	m.mu.Unlock()
+	if changed && m.onChange != nil {
+		m.onChange()
+	}
 }
 
 // query asks the backend for one printer's condition.
@@ -128,6 +151,10 @@ func (m *statusMonitor) refresh(names []string) bool {
 // and a nil monitor ignores it.
 func (m *statusMonitor) Nudge() {
 	if m == nil {
+		return
+	}
+	if m.onNudge != nil {
+		m.onNudge()
 		return
 	}
 	select {

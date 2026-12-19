@@ -12,13 +12,77 @@ ships without notes.
 
 ## [Unreleased]
 
+### Added
+
+- Sharing now runs in a Windows service that starts with the PC, so
+  printers are available before anyone signs in. The app manages the
+  service; changing shared printers or settings needs administrator
+  rights, while viewing status and cancelling jobs does not. The
+  installer installs and starts the service, and uninstalling removes
+  it. Per-user printer connections are not shared in service mode; use
+  local USB or TCP/IP queues. If the service is not installed or not
+  running, the app shares printers itself like before (standalone
+  fallback, per-user settings, no administrator rights needed) and
+  offers to install or start the service; when the service appears,
+  sharing hands over to it automatically.
+
+### Changed
+
+- Very large pages are no longer rejected as oversized as soon: the
+  decoded-page limit rose from 50 million pixels to 67,108,864 pixels
+  (256 MiB of RGBA), for raster, image and PDF jobs alike.
+
 ### Fixed
+
+- The window no longer shifts around as state changes: the Scan
+  Again button keeps its icon and label in place while scanning, the
+  scanning caption, shared count, ink levels and compatibility
+  warnings reserve their space instead of pushing printer rows, job
+  rows keep one height when a job fails or finishes, the status pill,
+  tabs and badges, banners, settings rows and the update row keep
+  their geometry across states, and buttons no longer resize when
+  they change label, role or busy state.
+- Thermal label printers: a full-bleed 100x150mm or 4x6in page now
+  prints at 1:1 instead of shrinking by the printable margins, a
+  leftover driver scaling percentage is reset to 100%, 4x6in and
+  100x150mm requests select each other's form, and a PDF job that
+  names no media picks the printer form matching its first page.
 
 - The installer now adds a Start Menu shortcut, so OpenPrintCast appears in
   Windows Search, plus an uninstall shortcut and an optional desktop icon.
+- Installing over an existing OpenPrintCast no longer fails when the old
+  service registration is still draining: repair updates the service in
+  place instead of deleting and recreating it, service commands ask
+  Windows only for the rights they need (so status works without
+  administrator rights), and a failed service install now shows the
+  actual error instead of asking you to run setup as administrator.
+  Repairing over an existing service no longer fails locking down the
+  machine-wide settings folder when its files are owned by the service
+  account, or setting its recovery actions ("set recovery actions:
+  Access is denied" left the service stopped after setup). Enabling
+  the service from the app while it is sharing standalone now hands
+  port 631 over in sync instead of the service failing with "port
+  already in use" against the app: standalone sharing stops first,
+  resumes if setup fails or is cancelled, and the handover retry no
+  longer flashes a port-conflict warning.
+- `serve --headless` debugging no longer writes printer discovery into
+  the machine-wide service settings unless `--service` is given, the
+  `printers` command now lists the Print to Folder destination, and an
+  update aborts instead of replacing files when the service state
+  cannot be determined. When the service state is unknown, the app
+  offers Repair instead of Install.
 
 ### Security
 
+- A config pre-created in the machine-wide settings folder by another
+  local user before first install is no longer trusted: setup verifies
+  who owns the existing files and who could rewrite them, moves
+  untrusted files aside, and only then starts the service. Settings
+  from a previous install are kept. The one-time import of your
+  existing per-user settings now happens from the app running as you,
+  so it still finds your settings when setup was approved with another
+  administrator's credentials; silent installs import on the first app
+  launch.
 - Updated dependencies, including golang.org/x/net v0.64.0 and Go 1.27.5,
   fixing the vulnerabilities reported by govulncheck.
 

@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Không thể bắt đầu nghe trên cổng 631. Thoát khỏi mọi chương trình sử dụng cổng này rồi kiểm tra lại.",
   "looking_for_printers_added_to_windows": "Đang tìm kiếm máy in được thêm vào Windows",
   "scanning_for_printers_5d92341e": "Quét máy in",
-  "not_connected_to_a_network_8e42d189": "Không được kết nối với mạng."
+  "not_connected_to_a_network_8e42d189": "Không được kết nối với mạng.",
+  "service_not_running": "Dịch vụ OpenPrintCast không chạy nên máy in không được chia sẻ.",
+  "install_service": "Cài đặt dịch vụ",
+  "start_service": "Khởi động dịch vụ",
+  "repair_service": "Sửa chữa dịch vụ",
+  "couldnt_set_up_service": "Không thể thiết lập dịch vụ OpenPrintCast.",
+  "admin_prompt_cancelled": "Lời nhắc quản trị viên đã bị hủy.",
+  "service_disconnected": "Dịch vụ đã ngắt kết nối",
+  "standalone_sharing": "Đang chia sẻ từ ứng dụng này. Cài đặt dịch vụ để chia sẻ máy in trước khi bất kỳ ai đăng nhập.",
+  "this_app_can_t_reach_the_service": "Ứng dụng này không thể kết nối tới dịch vụ OpenPrintCast nên không thể hiển thị hoặc thay đổi việc chia sẻ.",
+  "clearing_finished_jobs_needs_administrator": "Xóa các công việc đã xong cần quyền quản trị viên. Hãy chạy OpenPrintCast với quyền quản trị viên.",
+  "couldn_t_clear_the_finished_jobs": "Không thể xóa các công việc đã xong. Chúng vẫn còn trong danh sách.",
+  "restoring_finished_jobs_needs_administrator": "Khôi phục các công việc đã xong cần quyền quản trị viên. Hãy chạy OpenPrintCast với quyền quản trị viên.",
+  "couldn_t_restore_the_finished_jobs": "Không thể khôi phục các công việc đã xong."
 }

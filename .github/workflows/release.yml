@@ -116,8 +116,8 @@ jobs:
             cat whats-new.md
             echo
             echo "**Downloads** (amd64 is for Intel and AMD processors, arm64 for ARM processors)"
-            echo "- \`OpenPrintCast-Setup-$VERSION-<arch>.exe\`: installer. Installs for all users (needs administrator rights) and can add the optional Windows Firewall rules."
-            echo "- \`OpenPrintCast-<arch>.exe\`: standalone program. No installation; runs from any folder."
+            echo "- \`OpenPrintCast-Setup-$VERSION-<arch>.exe\`: installer. Installs for all users (needs administrator rights), installs and starts the sharing service, and can add the optional Windows Firewall rules."
+            echo "- \`OpenPrintCast-<arch>.exe\`: the same program without the installer. Keep it in a fixed folder and choose Install Service in the app."
             echo "- Signed MyGo update archives and manifests let updater-enabled builds download, verify, install, and restart from the app. Program Files installs ask for administrator approval."
             echo "- \`SHA256SUMS.txt\`: SHA-256 checksums of the executables, signed archives, and manifests."
             echo

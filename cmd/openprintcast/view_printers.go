@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
@@ -29,6 +30,9 @@ const (
 // Windows printer, so it is shown whether or not a folder is chosen.
 const folderBehaviorCaption = "Saved as PDF files in the folder you choose. Only page ranges are applied; color, copies and orientation are not."
 
+// folderHintCaption is the footer hint shown until a folder is chosen.
+const folderHintCaption = "Choose a folder to enable sharing."
+
 // Printer status cell metrics: the cell has a fixed width per layout, so
 // the info button and the switch keep one trailing edge in every row.
 const (
@@ -56,7 +60,7 @@ func (a *bridgeApp) viewPrinters(c *ui.Context) {
 	a.scanTick(c)
 	ui.Row(c).Gap(sectionGap).Children(func() { a.printersToolbar(c) })
 	a.viewNetworkBanner(c)
-	ui.Scroll(c).Grow(1).Gap(controlGap).Children(func() {
+	ui.Scroll(c).Grow(1).Gap(controlGap).Padding(0, scrollbarGutter, 0, 0).Children(func() {
 		a.printerGroup(c)
 		groupFooter(c, localizedConnectionLine(c.Locale(), a.host, a.lanIP(), bridgenet.DefaultPort), t.TextMuted)
 		groupSpacer(c)
@@ -77,7 +81,7 @@ func (a *bridgeApp) printersToolbar(c *ui.Context) {
 		Tooltip(localize(c.Locale(), searchTip)).KeyShortcuts(ui.Cmd, ui.KeyF).Bind(&a.printerSearch).Grow(1)
 	if ui.Checkbox(c.Key("show-virtual-printers"), &a.cfg.ShowVirtualPrinters, localize(c.Locale(), "Show virtual printers")).MinHeight(minControlHeight).
 		Tooltip(localize(c.Locale(), "Include software printers such as Microsoft Print to PDF")).Changed() {
-		a.syncTray()
+		a.showVirtualPrintersChanged()
 	}
 	a.scanButton(c, wide)
 }
@@ -88,9 +92,16 @@ func (a *bridgeApp) printerGroup(c *ui.Context) {
 	t := c.Theme()
 	shown, visible := a.filterPrinters()
 	groupHeader(c, "Printers", func() {
-		ui.Row(c).Gap(sectionGap).Children(func() {
+		// The heading row reserves the scan caption's line height
+		// even while no caption shows, and the shared count sits in
+		// a slot sized for two-digit counts, right-aligned: neither
+		// the count nor the list below moves when a scan caption
+		// appears or the count gains a digit.
+		ui.Row(c).Gap(sectionGap).MinHeight(scanCaptionHeight(c)).AlignItems(ui.Center).Children(func() {
 			a.scanStatusCaption(c)
-			captionText(c, localizedSharedSummary(c.Locale(), a.sharedListedCount(), visible), t.TextMuted).SingleLine().Shrink(0)
+			shared, total := a.sharedListedCount(), visible
+			captionText(c, localizedSharedSummary(c.Locale(), shared, total), t.TextMuted).
+				SingleLine().Width(sharedCountSlotWidth(c, shared, total)).TextAlign(ui.End).Shrink(0)
 		})
 	})
 	var rows []func()
@@ -104,20 +115,75 @@ func (a *bridgeApp) printerGroup(c *ui.Context) {
 	listGroup(c, rows...)
 }
 
+// MeasureText always measures at the theme's font size, so caption
+// measurements (captionFontSize) are scaled down from it. The scale
+// is near-exact for widths and line heights; widths keep 2px of
+// slack so a scaled slot never clips the text it reserves for.
+func captionScale(c *ui.Context) float32 {
+	if size := c.Theme().FontSize; size > 0 {
+		return captionFontSize / size
+	}
+	return 1
+}
+
+// sharedCountSlotWidth is the fixed width of the "N of M shared"
+// count in the Printers heading: wide enough for two-digit counts in
+// the current locale (88 is the widest two-digit pair in most fonts),
+// or the current count itself when it is wider, so the scan caption
+// beside it does not shift as printers are shared or found.
+func sharedCountSlotWidth(c *ui.Context, shared, total int) float32 {
+	slot := float32(0)
+	for _, pair := range [][2]int{{88, 88}, {shared, total}} {
+		w, _ := c.MeasureText(0, ui.Span{Text: localizedSharedSummary(c.Locale(), pair[0], pair[1])})
+		if w > slot {
+			slot = w
+		}
+	}
+	// Whole pixels: a fractional slot width rounds differently in
+	// layout depending on what sits beside it, which is itself a
+	// sub-pixel shift.
+	return float32(math.Ceil(float64(slot*captionScale(c)))) + 2
+}
+
+// captionLineHeight is the height of one caption line holding text in
+// the current locale, for reserving a caption's slot while it is not
+// showing.
+func captionLineHeight(c *ui.Context, text string) float32 {
+	_, h := c.MeasureText(0, ui.Span{Text: localize(c.Locale(), text)})
+	if h <= 0 {
+		return 17
+	}
+	return float32(math.Round(float64(h * captionScale(c))))
+}
+
 // printerRowNote combines the row's optional extra lines — the ink strip
 // and the compatibility warning — into the one note slot the row has.
+// Each line's space is reserved whenever it can still appear for this
+// printer (a physical printer's readings, a shared printer's warning),
+// because both arrive asynchronously after the row is already on
+// screen: without the reserve, every row below jumps when they land.
 func (a *bridgeApp) printerRowNote(c *ui.Context, p *core.PrinterInfo) func() {
 	strip := a.supplyStripNote(c, p)
 	compat := a.compatibilityNote(c, p)
+	var slots []func()
 	switch {
-	case strip == nil:
-		return compat
-	case compat == nil:
-		return strip
-	default:
-		return func() {
-			strip()
-			compat()
+	case strip != nil:
+		slots = append(slots, strip)
+	case supplyStripReserved(p):
+		slots = append(slots, func() { ui.Box(c).Height(supplyStripSlotHeight) })
+	}
+	switch {
+	case compat != nil:
+		slots = append(slots, compat)
+	case compatibilityReserved(p):
+		slots = append(slots, func() { ui.Box(c).Height(compatibilitySlotHeight(c)) })
+	}
+	if len(slots) == 0 {
+		return nil
+	}
+	return func() {
+		for _, slot := range slots {
+			slot()
 		}
 	}
 }
@@ -158,7 +224,7 @@ func (a *bridgeApp) printerRow(c *ui.Context, p *core.PrinterInfo) {
 				a.openPrinterSheet(p)
 			}
 			if ui.Switch(c, &p.Enabled).Label(localize(c.Locale(), "Share ") + p.WindowsName).Changed() {
-				a.printersChanged()
+				a.printersChanged(p.WindowsName)
 			}
 		})
 	})
@@ -214,8 +280,13 @@ func (a *bridgeApp) printerDetail(locale string, t *ui.Theme, p *core.PrinterInf
 func (a *bridgeApp) folderGroup(c *ui.Context) {
 	listGroup(c, func() { a.folderSwitchRow(c) }, func() { a.folderChooserRow(c) })
 	t := c.Theme()
+	// The choose-a-folder hint's line is reserved once a folder is
+	// chosen, so the behavior caption below does not jump up when
+	// the hint goes away.
 	if !filepath.IsAbs(a.cfg.FolderPath) {
-		groupFooter(c, "Choose a folder to enable sharing.", t.TextMuted)
+		groupFooter(c, folderHintCaption, t.TextMuted)
+	} else {
+		ui.Box(c).Height(captionLineHeight(c, folderHintCaption))
 	}
 	groupFooter(c, folderBehaviorCaption, t.TextMuted)
 }
@@ -232,7 +303,7 @@ func (a *bridgeApp) folderSwitchRow(c *ui.Context) {
 		func() { translatedText(c, "Print to Folder").Bold().SingleLine() }, detail, detailColor, func() {
 			disabled := !a.cfg.FolderEnabled && !filepath.IsAbs(a.cfg.FolderPath)
 			if ui.Switch(c.Key("share-print-to-folder"), &a.cfg.FolderEnabled).Label(localize(c.Locale(), "Share Print to Folder")).Disabled(disabled).Changed() {
-				a.folderSettingsChanged()
+				a.folderEnabledChanged()
 			}
 		})
 }

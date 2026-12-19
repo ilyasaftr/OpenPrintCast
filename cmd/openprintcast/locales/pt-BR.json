@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Não foi possível escutar na porta 631. Feche os programas que a usam e verifique novamente.",
   "looking_for_printers_added_to_windows": "Procurando impressoras adicionadas ao Windows",
   "scanning_for_printers_5d92341e": "Procurando impressoras",
-  "not_connected_to_a_network_8e42d189": "Não conectado a uma rede."
+  "not_connected_to_a_network_8e42d189": "Não conectado a uma rede.",
+  "service_not_running": "O serviço do OpenPrintCast não está em execução, então as impressoras não estão sendo compartilhadas.",
+  "install_service": "Instalar serviço",
+  "start_service": "Iniciar serviço",
+  "repair_service": "Reparar serviço",
+  "couldnt_set_up_service": "Não foi possível configurar o serviço do OpenPrintCast.",
+  "admin_prompt_cancelled": "O aviso de administrador foi cancelado.",
+  "service_disconnected": "Serviço desconectado",
+  "standalone_sharing": "Compartilhando por este aplicativo. Instale o serviço para compartilhar impressoras antes de qualquer login.",
+  "this_app_can_t_reach_the_service": "Este aplicativo não consegue acessar o serviço do OpenPrintCast, por isso não pode mostrar nem alterar o compartilhamento.",
+  "clearing_finished_jobs_needs_administrator": "Limpar os trabalhos concluídos requer direitos de administrador. Execute o OpenPrintCast como administrador.",
+  "couldn_t_clear_the_finished_jobs": "Não foi possível limpar os trabalhos concluídos. Eles ainda estão na lista.",
+  "restoring_finished_jobs_needs_administrator": "Restaurar os trabalhos concluídos requer direitos de administrador. Execute o OpenPrintCast como administrador.",
+  "couldn_t_restore_the_finished_jobs": "Não foi possível restaurar os trabalhos concluídos."
 }

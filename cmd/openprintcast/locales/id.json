@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "Tidak dapat mendengarkan port 631. Tutup program yang menggunakannya lalu periksa lagi.",
   "looking_for_printers_added_to_windows": "Mencari printer yang ditambahkan ke Windows",
   "scanning_for_printers_5d92341e": "Memindai printer",
-  "not_connected_to_a_network_8e42d189": "Tidak terhubung ke jaringan."
+  "not_connected_to_a_network_8e42d189": "Tidak terhubung ke jaringan.",
+  "service_not_running": "Layanan OpenPrintCast tidak berjalan, jadi printer tidak dibagikan.",
+  "install_service": "Pasang Layanan",
+  "start_service": "Mulai Layanan",
+  "repair_service": "Perbaiki Layanan",
+  "couldnt_set_up_service": "Tidak dapat menyiapkan layanan OpenPrintCast.",
+  "admin_prompt_cancelled": "Permintaan administrator dibatalkan.",
+  "service_disconnected": "Layanan terputus",
+  "standalone_sharing": "Berbagi dari aplikasi ini. Pasang layanan agar printer dapat dibagikan sebelum siapa pun masuk.",
+  "this_app_can_t_reach_the_service": "Aplikasi ini tidak dapat menjangkau layanan OpenPrintCast, jadi tidak dapat menampilkan atau mengubah pembagian.",
+  "clearing_finished_jobs_needs_administrator": "Menghapus pekerjaan yang selesai memerlukan hak administrator. Jalankan OpenPrintCast sebagai administrator.",
+  "couldn_t_clear_the_finished_jobs": "Tidak dapat menghapus pekerjaan yang selesai. Pekerjaan tersebut masih tercantum.",
+  "restoring_finished_jobs_needs_administrator": "Memulihkan pekerjaan yang selesai memerlukan hak administrator. Jalankan OpenPrintCast sebagai administrator.",
+  "couldn_t_restore_the_finished_jobs": "Tidak dapat memulihkan pekerjaan yang selesai."
 }

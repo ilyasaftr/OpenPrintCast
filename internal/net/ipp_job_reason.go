@@ -4,11 +4,13 @@ import (
 	"strings"
 
 	"github.com/OpenPrinting/goipp"
+
+	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
 // Short user-facing reasons recorded on failed or cancelled jobs.
 const (
-	reasonPaused            = "Sharing was paused"
+	reasonPaused            = core.ReasonSharingPaused
 	reasonUnsupportedFormat = "Unsupported document format"
 	reasonBadDocument       = "The document is not in the declared format"
 	reasonUnsupportedValues = "Unsupported print options"

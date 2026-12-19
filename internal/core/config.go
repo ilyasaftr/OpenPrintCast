@@ -52,8 +52,10 @@ type AppConfig struct {
 	// Tab the window was last left on ("printers", "jobs" or "settings");
 	// the UI falls back to the first tab for anything else.
 	LastTab string `json:"last_tab,omitempty"`
-	// Section of Settings the page was last left on; the UI falls back to
-	// the first section for anything it does not know.
+	// Legacy field: Settings always opens on General now, so the last
+	// section is neither restored nor saved. The field stays so older
+	// config files still parse; the tray clears it on load, which
+	// drops the key on the next preferences save.
 	LastSettingsSection string `json:"last_settings_section,omitempty"`
 	// Look for a new version in the background (on by default).
 	AutoUpdateCheck bool `json:"auto_update_check"`

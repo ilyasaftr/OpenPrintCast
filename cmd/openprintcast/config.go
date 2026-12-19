@@ -1,109 +1,94 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
-// configFileName is the JSON settings file. It lives in the per-user
-// config directory — %APPDATA%\OpenPrintCast on Windows, ~/.config on
-// Linux — never beside the executable, which may not be writable
-// (Program Files) and should stay clean of state.
-const configFileName = "config.json"
-
-// configDirMode is the permission of the created config directory.
-const configDirMode = 0o755
-
-// configStore is where the bridge persists its settings. The UI model
-// depends on this seam, not on a file path, so storage can be swapped
-// (and faked in tests).
+// configStore is where the tray persists its per-user UI preferences
+// (language, last tab, update choices). Sharing settings belong to the
+// service's machine-wide config and never pass through here; the UI
+// model depends on this seam, not on a file path, so storage can be
+// swapped (and faked in tests).
 type configStore interface {
-	// Save persists cfg.
-	Save(cfg core.AppConfig) error
-	// Location describes where settings live, for display.
+	// SaveUIPrefs persists only the UI-preference fields of cfg,
+	// leaving any other keys in the file untouched.
+	SaveUIPrefs(cfg core.AppConfig) error
+	// Location describes where the preferences live, for display.
 	Location() string
 }
 
-// fileConfigStore keeps the settings in a JSON file at path.
+// fileConfigStore keeps the preferences in a JSON file at path. The
+// file is the legacy per-user config: before the service existed it
+// also held the sharing settings, and the service imports those once
+// at install time, so saving preferences must not erase them.
 type fileConfigStore struct{ path string }
 
-// newFileConfigStore stores settings at the per-user config path.
+// newFileConfigStore stores preferences at the per-user config path.
 func newFileConfigStore() fileConfigStore { return fileConfigStore{path: configPath()} }
 
 // Load reads the stored config, applying first-run defaults and the legacy
 // migration (see loadConfig).
 func (s fileConfigStore) Load() core.AppConfig { return loadConfig(s.path) }
 
-func (s fileConfigStore) Save(cfg core.AppConfig) error { return cfg.SaveConfig(s.path) }
+// uiPrefKeys are the config keys the tray owns.
+var uiPrefKeys = []string{
+	"language", "last_tab", "last_settings_section",
+	"auto_update_check", "update_beta", "skipped_update", "last_update_check",
+}
+
+// SaveUIPrefs merges the UI-preference keys of cfg into the file,
+// preserving every other key exactly as it was. A missing or unreadable
+// file starts from an empty object.
+func (s fileConfigStore) SaveUIPrefs(cfg core.AppConfig) error {
+	values := map[string]json.RawMessage{}
+	var previous []byte
+	if data, err := os.ReadFile(s.path); err == nil {
+		if err := json.Unmarshal(data, &values); err == nil && values != nil {
+			previous = data
+		}
+		if values == nil {
+			// A stored "null" decodes to a nil map without an error;
+			// assigning preferences into it would panic.
+			values = map[string]json.RawMessage{}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	full, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	var encoded map[string]json.RawMessage
+	if err := json.Unmarshal(full, &encoded); err != nil {
+		return err
+	}
+	for _, key := range uiPrefKeys {
+		if raw, ok := encoded[key]; ok {
+			values[key] = raw
+		} else {
+			delete(values, key)
+		}
+	}
+	data, err := json.MarshalIndent(values, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), configDirMode); err != nil {
+		return err
+	}
+	// Keep the previous valid content as .bak, like SaveConfig does,
+	// then replace atomically: a failed write (disk full, crash) must
+	// leave the old preferences intact, not a truncated file.
+	if previous != nil {
+		_ = core.WriteFileAtomic(s.path+".bak", previous, 0o600)
+	}
+	return core.WriteFileAtomic(s.path, append(data, '\n'), 0o600)
+}
 
 func (s fileConfigStore) Location() string { return s.path }
-
-// legacyConfigPath is the pre-0.2.x location beside the executable,
-// honoured once for migration and then abandoned.
-func legacyConfigPath() string {
-	exe, err := os.Executable()
-	if err != nil || exe == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(exe), configFileName)
-}
-
-// configPath resolves where settings load from and save to, creating the
-// directory. Falls back to the temp dir only when no config home exists.
-func configPath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
-		dir = os.TempDir()
-	}
-	dir = filepath.Join(dir, "OpenPrintCast")
-	if err := os.MkdirAll(dir, configDirMode); err != nil {
-		return filepath.Join(os.TempDir(), configFileName)
-	}
-	return filepath.Join(dir, configFileName)
-}
-
-// loadConfig reads the per-user config, migrating the legacy exe-side file
-// once: if the new path is missing but the legacy one exists, its values
-// are adopted and immediately re-saved to the new location. A missing file
-// is normal on first run, never an error.
-func loadConfig(path string) core.AppConfig {
-	if _, err := os.Stat(path); err == nil {
-		return loadExistingConfig(path)
-	}
-	return migrateLegacyConfig(path)
-}
-
-// loadExistingConfig loads the config at path, restoring it from its backup
-// when the file is unreadable (and re-saving so the main file is valid
-// again). If nothing is recoverable it falls back to the defaults.
-func loadExistingConfig(path string) core.AppConfig {
-	cfg, recovered, err := core.LoadConfigRecovering(path)
-	if err != nil {
-		componentLogger(componentConfig).Warn("unreadable config, using defaults", "path", path, "err", err)
-		return core.DefaultConfig()
-	}
-	if recovered {
-		componentLogger(componentConfig).Warn("config was unreadable; restored from backup", "path", path)
-		if err := cfg.SaveConfig(path); err != nil {
-			componentLogger(componentConfig).Warn("could not rewrite restored config", "path", path, "err", err)
-		}
-	}
-	return cfg
-}
-
-// migrateLegacyConfig adopts the legacy exe-side config, if any, saving it
-// to path. Without a usable legacy file it returns the defaults.
-func migrateLegacyConfig(path string) core.AppConfig {
-	if legacy := legacyConfigPath(); legacy != "" && legacy != path {
-		if _, err := os.Stat(legacy); err == nil {
-			if cfg, err := core.LoadConfig(legacy); err == nil {
-				cfg.SaveConfig(path)
-				componentLogger(componentConfig).Info("migrated config", "from", legacy, "path", path)
-				return cfg
-			}
-		}
-	}
-	return core.DefaultConfig()
-}

@@ -52,7 +52,8 @@ func appWithHistory(t *testing.T, rec *historyRecorder) *bridgeApp {
 	jobs := &core.JobLog{}
 	jobs.Observe(rec.OnJob)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
-	app.jobHistory = rec
+	fakeEngineOf(app).history = rec
+	fakeEngineOf(app).jobs = jobs
 	return app
 }
 
@@ -119,7 +120,7 @@ func TestRestoredFailuresDoNotNotifyWhateverTheOrder(t *testing.T) {
 				t.Fatalf("restored failure raised notices: %+v", got)
 			}
 			if got := fileLines(t, path); len(got) != 1 {
-				t.Fatalf("restoring rewrote the history: %q", got)
+				t.Fatalf("restoring rewrote the History: %q", got)
 			}
 
 			jobs.Push(storedJob("job-2", "new.pdf", core.JobFailed))
@@ -186,7 +187,8 @@ func TestHistorySwitchWithARealFile(t *testing.T) {
 	jobs := &core.JobLog{}
 	app := newTestApp(t)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
-	app.jobHistory = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).history = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).jobs = jobs
 	app.tab = 2
 	tt := ui.NewTester(app.view, 860, 620)
 
@@ -241,15 +243,15 @@ func TestHistoryClearFailureIsLoggedNotFatal(t *testing.T) {
 	store := &fakeHistoryStore{clearErr: errors.New("file locked")}
 	app := appWithHistory(t, newHistoryRecorder(store, true))
 	app.tab = 2
-	logged := captureLogs(t)
 	tt := ui.NewTester(app.view, 860, 620)
 	toggleSwitch(t, tt, keepJobHistoryLabel)
 	saved, err := core.LoadConfig(app.store.Location())
 	if err != nil || saved.KeepJobHistory {
 		t.Fatalf("setting not saved after a clear failure: %+v, %v", saved, err)
 	}
-	if want := `msg="could not clear job history" component=history reason="history turned off" err="file locked"`; !strings.Contains(logged.String(), want) {
-		t.Fatalf("log missing %q; got %q", want, logged.String())
+	// The service logs the erase failure; the tray tells the user.
+	if !tt.HasText(historyEraseFailedText) {
+		t.Fatalf("erase failure not shown; texts: %q", tt.Texts())
 	}
 }
 
@@ -276,16 +278,12 @@ func TestClearFinishedToleratesAClearError(t *testing.T) {
 	app := appWithHistory(t, newHistoryRecorder(store, true))
 	finishJob(app.shared.Jobs, "a")
 	app.tab = 1
-	logged := captureLogs(t)
 	tt := ui.NewTester(app.view, 860, 620)
 	if err := tt.Click("Clear Finished"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Cleared 1 finished job") || len(app.shared.Jobs.List()) != 0 {
+	if !tt.HasText("Cleared 1 finished job, but couldn't erase the saved history") || len(app.shared.Jobs.List()) != 0 {
 		t.Fatalf("the page did not clear despite the store error: %q", tt.Texts())
-	}
-	if want := `reason="clear finished" err="access denied"`; !strings.Contains(logged.String(), want) {
-		t.Fatalf("log missing %q; got %q", want, logged.String())
 	}
 }
 
@@ -294,7 +292,8 @@ func TestClearFinishedRemovesTheStoredFile(t *testing.T) {
 	jobs := &core.JobLog{}
 	app := newTestApp(t)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
-	app.jobHistory = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).history = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).jobs = jobs
 	app.tab = 1
 	tt := ui.NewTester(app.view, 860, 620)
 	if err := tt.Click("Clear Finished"); err != nil {
@@ -320,9 +319,11 @@ func TestHistoryRecorderOnlyRecordsWhileEnabled(t *testing.T) {
 
 func TestAppWithoutHistoryIsSafe(t *testing.T) {
 	app := newTestApp(t)
-	app.jobHistory = nil
+	fakeEngineOf(app).history = nil
 	app.keepJobHistoryChanged()
-	app.clearStoredHistory("test")
+	if _, err := app.clearFinishedJobs(); err != nil {
+		t.Fatalf("clear without history: %v", err)
+	}
 }
 
 func TestJobHistoryPathIsBesideTheLogs(t *testing.T) {

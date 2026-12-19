@@ -255,5 +255,18 @@
   "detected_automatically_text": "E detect am by itself: {arg1}.",
   "windows_is_blocking_notifications_for_text_allo_42e02e6a": "Windows dey block notifications for {arg1}. Allow am for Windows Settings > System > Notifications.",
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "E no fit start to listen on port 631. Close any program wey dey use am, then check again.",
-  "looking_for_printers_added_to_windows": "We dey look for printers wey you add to Windows"
+  "looking_for_printers_added_to_windows": "We dey look for printers wey you add to Windows",
+  "service_not_running": "Di OpenPrintCast service no dey run, so printers no dey share.",
+  "install_service": "Install Service",
+  "start_service": "Start Service",
+  "repair_service": "Repair Service",
+  "couldnt_set_up_service": "We no fit set up di OpenPrintCast service.",
+  "admin_prompt_cancelled": "Di administrator prompt don cancel.",
+  "service_disconnected": "Service don disconnect",
+  "standalone_sharing": "Na from dis app sharing dey happen. Install di service make printers share before anybody sign in.",
+  "this_app_can_t_reach_the_service": "Dis app no fit reach di OpenPrintCast service, so e no fit show or change sharing.",
+  "clearing_finished_jobs_needs_administrator": "To clear finished jobs need administrator rights. Run OpenPrintCast as administrator.",
+  "couldn_t_clear_the_finished_jobs": "We no fit clear di finished jobs. Dem still dey for list.",
+  "restoring_finished_jobs_needs_administrator": "To restore finished jobs need administrator rights. Run OpenPrintCast as administrator.",
+  "couldn_t_restore_the_finished_jobs": "We no fit restore di finished jobs."
 }

@@ -12,51 +12,98 @@ import (
 	"github.com/ilyasaftr/OpenPrintCast/internal/core"
 )
 
-// fakeStore is an in-memory configStore that records every Save.
+// fakeStore is an in-memory configStore that records every UI-prefs save.
 type fakeStore struct {
 	saved []core.AppConfig
 	err   error
 }
 
-func (f *fakeStore) Save(cfg core.AppConfig) error {
+func (f *fakeStore) SaveUIPrefs(cfg core.AppConfig) error {
 	f.saved = append(f.saved, cfg)
 	return f.err
 }
 
 func (f *fakeStore) Location() string { return "memory" }
 
-func TestPersistSettingsSavesRenderSettings(t *testing.T) {
+// Each settings action sends only the field it changed: a whole-config
+// patch would replay this tray's cached values over another client's
+// newer choices.
+func TestSettingsActionsSendOnlyTheChangedField(t *testing.T) {
 	app := newTestApp(t)
 	store := &fakeStore{}
 	app.store = store
 	app.reversePageOrder, app.autoRotateToFit, app.maxRenderDPI = true, true, 300
+	app.cfg.NotifyOnFailure = false
 
-	app.persistSettings()
+	app.reversePageOrderChanged()
+	app.maxRenderDPIChanged()
+	app.notifyOnFailureChanged()
 
-	if len(store.saved) != 1 {
-		t.Fatalf("Save called %d times, want 1", len(store.saved))
+	patches := fakeEngineOf(app).patches
+	if len(patches) != 3 {
+		t.Fatalf("config.set called %d times, want 3", len(patches))
 	}
-	got := store.saved[0]
-	if !got.ReversePageOrder || !got.AutoRotateToFit || got.MaxRenderDPI != 300 {
-		t.Fatalf("saved settings = %+v", got)
+	if p := patches[0]; p.ReversePageOrder == nil || !*p.ReversePageOrder ||
+		p.AutoRotateToFit != nil || p.MaxRenderDPI != nil || p.NotifyOnFailure != nil {
+		t.Fatalf("reverse-order patch = %+v, want only reverse_page_order", p)
+	}
+	if p := patches[1]; p.MaxRenderDPI == nil || *p.MaxRenderDPI != 300 ||
+		p.ReversePageOrder != nil || p.AutoRotateToFit != nil {
+		t.Fatalf("dpi patch = %+v, want only max_render_dpi", p)
+	}
+	if p := patches[2]; p.NotifyOnFailure == nil || *p.NotifyOnFailure ||
+		p.ReversePageOrder != nil || p.MaxRenderDPI != nil {
+		t.Fatalf("notify patch = %+v, want only notify_on_failure", p)
+	}
+	if len(store.saved) != 3 {
+		t.Fatalf("UI prefs saved %d times, want 3", len(store.saved))
 	}
 }
 
-func TestPersistPrintersSavesEntriesByWindowsName(t *testing.T) {
+// The update switches are per-user preferences: they must save through
+// the local path even when the engine rejects or cannot be reached.
+func TestUpdateSwitchesSaveLocallyWhenEngineRejects(t *testing.T) {
+	app := newTestApp(t)
+	store := &fakeStore{}
+	app.store = store
+	fakeEngineOf(app).err = &ipcError{Code: "unauthorized", Message: "needs admin"}
+	app.cfg.AutoUpdateCheck = false
+	app.cfg.UpdateBeta = true
+
+	app.autoUpdateCheckChanged()
+	app.updateBetaChanged()
+
+	if len(store.saved) != 2 {
+		t.Fatalf("UI prefs saved %d times, want 2", len(store.saved))
+	}
+	if store.saved[1].AutoUpdateCheck || !store.saved[1].UpdateBeta {
+		t.Fatalf("saved prefs = %+v", store.saved[1])
+	}
+	if calls := fakeEngineOf(app).calls; len(calls) != 0 {
+		t.Fatalf("update switches called the engine: %v", calls)
+	}
+}
+
+// Only the edited printer is sent: replaying the whole cached list
+// would overwrite another client's newer choices for the rest.
+func TestPersistPrinterSendsOnlyTheEditedPrinter(t *testing.T) {
 	app := newTestApp(t)
 	store := &fakeStore{}
 	app.store = store
 
-	app.persistPrinters()
+	app.persistPrinter("EPSON L3210 Series")
 
-	if len(store.saved) != 1 {
-		t.Fatalf("Save called %d times, want 1", len(store.saved))
+	if len(store.saved) != 0 {
+		t.Fatalf("printer entries must not go to the UI-prefs store, saved %d times", len(store.saved))
 	}
-	entries := store.saved[0].Printers
-	if len(entries) != 2 || entries[0].WindowsName != "EPSON L3210 Series" ||
-		entries[0].AirPrintName != "EPSON L3210 Series (PC)" || entries[0].Location != "Office" || !entries[0].Enabled ||
-		entries[1].WindowsName != "Microsoft Print to PDF" || entries[1].Enabled {
-		t.Fatalf("saved printers = %+v", entries)
+	sets := fakeEngineOf(app).printerSets
+	if len(sets) != 1 {
+		t.Fatalf("printers.set called %d times, want 1", len(sets))
+	}
+	entries := sets[0]
+	if len(entries) != 1 || entries[0].WindowsName != "EPSON L3210 Series" ||
+		entries[0].AirPrintName != "EPSON L3210 Series (PC)" || entries[0].Location != "Office" || !entries[0].Enabled {
+		t.Fatalf("sent printers = %+v", entries)
 	}
 }
 
@@ -65,12 +112,11 @@ func TestSaveFailureIsLoggedNotFatal(t *testing.T) {
 	app.store = &fakeStore{err: errors.New("disk full")}
 	logged := captureLogs(t)
 
-	app.persistSettings()
-	app.persistPrinters()
+	app.reversePageOrderChanged()
+	app.persistPrinter("EPSON L3210 Series")
 
 	for _, want := range []string{
 		`level=ERROR msg="save failed" component=config action="save config" err="disk full"`,
-		`level=ERROR msg="save failed" component=config action="save printers" err="disk full"`,
 	} {
 		if !strings.Contains(logged.String(), want) {
 			t.Errorf("log missing %q; got %q", want, logged.String())
@@ -127,5 +173,32 @@ func TestLastTabRoundTripsThroughTheConfigFile(t *testing.T) {
 	writeConfigFile(t, path, `{"last_tab": 7}`)
 	if got := tabFromName(loadConfig(path).LastTab); got != tabPrinters {
 		t.Fatalf("a malformed last_tab gave tab %d, want printers", got)
+	}
+}
+
+// Keep-job-history and folder actions also send only their field.
+func TestHistoryAndFolderActionsSendOnlyTheirField(t *testing.T) {
+	app := newTestApp(t)
+	app.store = &fakeStore{}
+	app.cfg.KeepJobHistory = false
+	app.cfg.FolderEnabled = true
+	app.cfg.FolderPath = "/tmp/prints"
+
+	app.keepJobHistoryChanged()
+	app.folderEnabledChanged()
+	app.folderPathChanged()
+
+	patches := fakeEngineOf(app).patches
+	if len(patches) != 3 {
+		t.Fatalf("config.set called %d times, want 3", len(patches))
+	}
+	if p := patches[0]; p.KeepJobHistory == nil || *p.KeepJobHistory || p.FolderEnabled != nil || p.FolderPath != nil {
+		t.Fatalf("history patch = %+v", p)
+	}
+	if p := patches[1]; p.FolderEnabled == nil || !*p.FolderEnabled || p.FolderPath != nil || p.KeepJobHistory != nil {
+		t.Fatalf("folder-enabled patch = %+v", p)
+	}
+	if p := patches[2]; p.FolderPath == nil || *p.FolderPath != "/tmp/prints" || p.FolderEnabled != nil {
+		t.Fatalf("folder-path patch = %+v", p)
 	}
 }

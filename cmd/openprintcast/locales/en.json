@@ -1244,5 +1244,57 @@
   "not_connected_to_a_network_8e42d189": "Not connected to a network.",
   "@not_connected_to_a_network_8e42d189": {
     "description": "Not connected to a network."
+  },
+  "service_not_running": "The OpenPrintCast service is not running, so printers are not being shared.",
+  "@service_not_running": {
+    "description": "The OpenPrintCast service is not running, so printers are not being shared."
+  },
+  "standalone_sharing": "Sharing from this app. Install the service to share printers before anyone signs in.",
+  "@standalone_sharing": {
+    "description": "Sharing from this app. Install the service to share printers before anyone signs in."
+  },
+  "install_service": "Install Service",
+  "@install_service": {
+    "description": "Install Service"
+  },
+  "start_service": "Start Service",
+  "@start_service": {
+    "description": "Start Service"
+  },
+  "repair_service": "Repair Service",
+  "@repair_service": {
+    "description": "Repair Service"
+  },
+  "couldnt_set_up_service": "Couldn't set up the OpenPrintCast service.",
+  "@couldnt_set_up_service": {
+    "description": "Couldn't set up the OpenPrintCast service."
+  },
+  "admin_prompt_cancelled": "The administrator prompt was cancelled.",
+  "@admin_prompt_cancelled": {
+    "description": "The administrator prompt was cancelled."
+  },
+  "service_disconnected": "Service disconnected",
+  "@service_disconnected": {
+    "description": "Service disconnected"
+  },
+  "this_app_can_t_reach_the_service": "This app can't reach the OpenPrintCast service, so it can't show or change sharing.",
+  "@this_app_can_t_reach_the_service": {
+    "description": "This app can't reach the OpenPrintCast service, so it can't show or change sharing."
+  },
+  "clearing_finished_jobs_needs_administrator": "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator.",
+  "@clearing_finished_jobs_needs_administrator": {
+    "description": "Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+  },
+  "couldn_t_clear_the_finished_jobs": "Couldn't clear the finished jobs. They are still listed.",
+  "@couldn_t_clear_the_finished_jobs": {
+    "description": "Couldn't clear the finished jobs. They are still listed."
+  },
+  "restoring_finished_jobs_needs_administrator": "Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator.",
+  "@restoring_finished_jobs_needs_administrator": {
+    "description": "Restoring finished jobs needs administrator rights. Run OpenPrintCast as administrator."
+  },
+  "couldn_t_restore_the_finished_jobs": "Couldn't restore the finished jobs.",
+  "@couldn_t_restore_the_finished_jobs": {
+    "description": "Couldn't restore the finished jobs."
   }
 }

@@ -5,8 +5,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	bridgenet "github.com/ilyasaftr/OpenPrintCast/internal/net"
 )
 
 // appTitle names the app in the window, tray tooltip and header.
@@ -100,6 +98,14 @@ func (a *bridgeApp) syncTray() {
 // setPaused flips the paused flag in the UI and the server thread, then
 // refreshes the window and the tray menu label together.
 func (a *bridgeApp) setPaused(paused bool) {
+	method := "pause"
+	if !paused {
+		method = "resume"
+	}
+	if !a.clientCall(method, nil) {
+		a.invalidateWindow() // snap the button back
+		return
+	}
 	a.paused = paused
 	a.shared.SetPaused(paused)
 	a.syncTray()
@@ -129,25 +135,23 @@ func (a *bridgeApp) registerAppHandlers(cancel context.CancelFunc) {
 	mygo.App.WhenReady(a.onReady)
 }
 
-// run starts the server goroutine and the mygo event loop. It returns when
-// the app quits.
+// run starts the service sync loop and the mygo event loop. It returns
+// when the app quits.
 func (a *bridgeApp) run() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.ctx = ctx
 	a.cancel = cancel
 	a.network().ctx = ctx
-	go runServerForever(ctx, a.shared, bridgenet.DefaultPort)
-
-	if a.printerStatus != nil {
-		go a.printerStatus.Run(ctx, a.printerNames.Get, statusPollInterval)
-	}
-
-	if a.printerCompat != nil {
-		go a.printerCompat.Run(ctx, a.printerList.Get, compatibilityInterval)
-	}
+	// Sync from the service, or share standalone while it is gone;
+	// the poll loop hands over when the service appears.
+	go a.clientLoop(ctx)
 
 	a.updates().Start(ctx)
 
 	a.registerAppHandlers(cancel)
-	return mygo.App.Run()
+	err := mygo.App.Run()
+	if fb := a.fallback.Load(); fb != nil {
+		fb.stop()
+	}
+	return err
 }

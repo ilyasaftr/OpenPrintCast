@@ -10,6 +10,10 @@ import (
 // back so the button's text lines up with the caption above it.
 const automaticButtonInset = 14
 
+// toolbarChromeHeight is the toolbar wrapper's vertical padding
+// around its button, which the reserved slot must include.
+const toolbarChromeHeight = 8
+
 // virtualOverrideFor is the override to store for the chosen value: nil
 // (automatic) when it equals what detection found, else the chosen value.
 func virtualOverrideFor(chosen, detected bool) *bool {
@@ -37,13 +41,21 @@ func virtualCaption(overridden bool, reason string) string {
 // value, a button returns to automatic detection.
 func (a *bridgeApp) sheetVirtual(c *ui.Context, p *core.PrinterInfo) {
 	overridden := a.draftVirtual != p.DetectedVirtual
+	_, captionLine := c.MeasureText(0, ui.Span{Text: "Ag"})
 	ui.Row(c).Gap(rowGap).AlignItems(ui.Start).Children(func() {
 		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
 			translatedText(c, "Virtual printer")
-			captionText(c, localizedVirtualCaption(c.Locale(), overridden, p.VirtualReason), c.Theme().TextMuted)
-			if overridden {
-				a.useAutomaticDetectionButton(c, p)
-			}
+			// Two caption lines and the button's slot are always
+			// reserved: flipping the switch changes the caption
+			// and reveals Use Automatic Detection, and neither
+			// may push the Compatibility section below down.
+			captionText(c, localizedVirtualCaption(c.Locale(), overridden, p.VirtualReason), c.Theme().TextMuted).
+				MinHeight(2 * captionLine)
+			ui.Row(c).MinHeight(stableButtonHeight(c) + toolbarChromeHeight).Children(func() {
+				if overridden {
+					a.useAutomaticDetectionButton(c, p)
+				}
+			})
 		})
 		ui.Switch(c.Key("treat-as-virtual"), &a.draftVirtual).Label(localizeFormat(c.Locale(), "Treat %s as a virtual printer", p.WindowsName))
 	})
@@ -52,7 +64,7 @@ func (a *bridgeApp) sheetVirtual(c *ui.Context, p *core.PrinterInfo) {
 // useAutomaticDetectionButton resets the draft to the detected value.
 func (a *bridgeApp) useAutomaticDetectionButton(c *ui.Context, p *core.PrinterInfo) {
 	ui.Toolbar(c, func() {
-		if ui.Button(c, localize(c.Locale(), "Use Automatic Detection")).TextColor(accentForeground(c.Theme())).Clicked() {
+		if ui.Button(c, localize(c.Locale(), "Use Automatic Detection")).Height(stableButtonHeight(c)).TextColor(accentForeground(c.Theme())).Clicked() {
 			a.draftVirtual = p.DetectedVirtual
 		}
 	}).Shrink(0).MarginStart(-automaticButtonInset)

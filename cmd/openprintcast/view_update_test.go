@@ -413,3 +413,84 @@ func TestUpdateNoticeClickShowsSettings(t *testing.T) {
 		t.Fatalf("tab = %d", app.tab)
 	}
 }
+
+// TestUpdatesRowDoesNotShiftAcrossStates: idle, checking, available,
+// skipped and download-busy all keep the Software update row one height
+// and the switches below it in place, at both window sizes. The
+// controls change width per state and narrow the text column; the
+// title and status lines are fixed single lines so nothing reflows.
+func TestUpdatesRowDoesNotShiftAcrossStates(t *testing.T) {
+	for _, size := range [][2]int{{860, 620}, {640, 460}} {
+		app, rig := updateViewApp(t)
+		app.myGoUpdaterEnabled = true
+		tt := ui.NewTester(app.view, size[0], size[1])
+		tt.Frame()
+		want := map[string]ui.Rect{}
+		for _, label := range []string{softwareUpdateTitle, autoUpdateLabel, includeBetaLabel} {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("%dx%d: %q missing", size[0], size[1], label)
+			}
+			want[label] = r
+		}
+		check := func(state string) {
+			t.Helper()
+			tt.Frame()
+			for label, bounds := range want {
+				got, ok := tt.Find(label)
+				if !ok {
+					t.Errorf("%dx%d %s: %q missing", size[0], size[1], state, label)
+					continue
+				}
+				// The title's width follows the text column, which
+				// the controls narrow; its position and height, and
+				// everything below the row, must not move.
+				if got.X != bounds.X || got.Y != bounds.Y || got.H != bounds.H {
+					t.Errorf("%dx%d %s: %q moved %v -> %v", size[0], size[1], state, label, bounds, got)
+				}
+			}
+		}
+		clickButton(t, tt, "Check Now")
+		check("checking")
+		finishCheck(tt, rig)
+		check("available")
+		download, ok := tt.AccessByRole(ui.RoleButton, "Download…")
+		if !ok {
+			t.Fatalf("%dx%d: no Download button while an update is on offer", size[0], size[1])
+		}
+		clickButton(t, tt, "Skip This Version")
+		check("skipped")
+		app.updateInstallBusy = true
+		check("download busy")
+		// The busy button's accessible name is its spinner's, so find
+		// it as the only button left in the row.
+		var busy ui.Rect
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleButton && a.Bounds.Y == download.Bounds.Y {
+				busy = a.Bounds
+			}
+		}
+		if busy.W != download.Bounds.W || busy.X+busy.W != download.Bounds.X+download.Bounds.W {
+			t.Errorf("%dx%d: Download button changed geometry when busy: %v -> %v", size[0], size[1], download.Bounds, busy)
+		}
+	}
+}
+
+// TestCheckNowButtonKeepsItsGeometryWhileChecking: the spinner's slot
+// and the label's slot are reserved, so the button and the row below it
+// do not move when a check starts.
+func TestCheckNowButtonKeepsItsGeometryWhileChecking(t *testing.T) {
+	app, _ := updateViewApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.Frame()
+	idle := button(t, tt, "Check Now").Bounds
+	below, _ := tt.Find(autoUpdateLabel)
+	clickButton(t, tt, "Check Now")
+	tt.Frame()
+	if got := button(t, tt, "Checking for updates").Bounds; got != idle {
+		t.Errorf("Check Now button moved while checking: %v -> %v", idle, got)
+	}
+	if got, _ := tt.Find(autoUpdateLabel); got != below {
+		t.Errorf("row below moved while checking: %v -> %v", below, got)
+	}
+}

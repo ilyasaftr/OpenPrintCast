@@ -19,18 +19,26 @@ func TestSectionIDOrDefaultFallsBackToGeneral(t *testing.T) {
 	}
 }
 
-func TestChosenSectionIsRememberedAcrossRestarts(t *testing.T) {
+// Settings always opens on General at app start: choosing a section
+// changes the page for this run only and is never persisted.
+func TestChosenSectionIsNotRememberedAcrossRestarts(t *testing.T) {
 	app := newTestApp(t)
 	app.tab = tabSettings
 	tt := ui.NewTester(app.view, 860, 620)
+	if app.settingsSection != sectionGeneral {
+		t.Fatalf("settings opened on %q, want General", app.settingsSection)
+	}
 	if err := tt.Click("Network"); err != nil {
 		t.Fatal(err)
 	}
-	if app.settingsSection != sectionNetwork || app.cfg.LastSettingsSection != sectionNetwork {
-		t.Fatalf("section = %q, stored = %q", app.settingsSection, app.cfg.LastSettingsSection)
+	if app.settingsSection != sectionNetwork {
+		t.Fatalf("section = %q, want Network for this run", app.settingsSection)
 	}
-	if got := loadConfig(app.store.Location()).LastSettingsSection; got != sectionNetwork {
-		t.Fatalf("saved section = %q", got)
+	if app.cfg.LastSettingsSection != "" {
+		t.Fatalf("section was stored for the next start: %q", app.cfg.LastSettingsSection)
+	}
+	if got := loadConfig(app.store.Location()).LastSettingsSection; got != "" {
+		t.Fatalf("saved section = %q, want none", got)
 	}
 }
 
@@ -64,5 +72,28 @@ func TestSidebarArrowKeysChooseSections(t *testing.T) {
 	tt.Key(0, ui.KeyUp)
 	if app.settingsSection != sectionGeneral {
 		t.Fatalf("Up chose %q, want %q", app.settingsSection, sectionGeneral)
+	}
+}
+
+// TestSidebarUpdatesLabelDoesNotMoveWhenBadgeAppears: the badge slot is
+// reserved, so the Updates label (and the About item below it) keep
+// their geometry when an update goes on offer.
+func TestSidebarUpdatesLabelDoesNotMoveWhenBadgeAppears(t *testing.T) {
+	app, rig := updateViewApp(t)
+	tt := ui.NewTester(app.view, 860, 620)
+	tt.Frame()
+	label, ok := tt.Find("Updates")
+	about, okAbout := tt.Find("About")
+	if !ok || !okAbout {
+		t.Fatal("sidebar items missing")
+	}
+	clickButton(t, tt, "Check Now")
+	finishCheck(tt, rig)
+	tt.Frame()
+	if got, _ := tt.Find("Updates"); got != label {
+		t.Errorf("Updates label moved when its badge appeared: %v -> %v", label, got)
+	}
+	if got, _ := tt.Find("About"); got != about {
+		t.Errorf("About item moved when the Updates badge appeared: %v -> %v", about, got)
 	}
 }

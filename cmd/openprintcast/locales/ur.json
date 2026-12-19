@@ -255,5 +255,18 @@
   "couldn_t_start_listening_on_port_631_quit_any_p_be63eb8f": "پورٹ 631 پر سننا شروع نہیں کیا جا سکا۔ کسی بھی پروگرام کو چھوڑ دیں جو اسے استعمال کرتا ہے، پھر دوبارہ چیک کریں۔",
   "looking_for_printers_added_to_windows": "ونڈوز  میں شامل کردہ پرنٹرز کی تلاش ہے۔",
   "scanning_for_printers_5d92341e": "پرنٹرز کے لیے سکیننگ",
-  "not_connected_to_a_network_8e42d189": "نیٹ ورک سے منسلک نہیں ہے۔"
+  "not_connected_to_a_network_8e42d189": "نیٹ ورک سے منسلک نہیں ہے۔",
+  "service_not_running": "OpenPrintCast سروس نہیں چل رہی، اس لیے پرنٹرز شیئر نہیں ہو رہے۔",
+  "install_service": "سروس انسٹال کریں",
+  "start_service": "سروس شروع کریں",
+  "repair_service": "سروس ٹھیک کریں",
+  "couldnt_set_up_service": "OpenPrintCast سروس سیٹ اپ نہیں ہو سکی۔",
+  "admin_prompt_cancelled": "ایڈمنسٹریٹر پرامپٹ منسوخ کر دیا گیا۔",
+  "service_disconnected": "سروس منقطع ہو گئی",
+  "standalone_sharing": "اس ایپ سے اشتراک ہو رہا ہے۔ کسی کے سائن ان کرنے سے پہلے پرنٹرز کا اشتراک کرنے کے لیے سروس انسٹال کریں۔",
+  "this_app_can_t_reach_the_service": "یہ ایپ OpenPrintCast سروس تک نہیں پہنچ سکتی، اس لیے اشتراک دکھا یا بدل نہیں سکتی۔",
+  "clearing_finished_jobs_needs_administrator": "مکمل کام صاف کرنے کے لیے منتظم کے حقوق درکار ہیں۔ OpenPrintCast کو منتظم کے طور پر چلائیں۔",
+  "couldn_t_clear_the_finished_jobs": "مکمل کام صاف نہیں ہو سکے۔ وہ اب بھی فہرست میں ہیں۔",
+  "restoring_finished_jobs_needs_administrator": "مکمل کام بحال کرنے کے لیے منتظم کے حقوق درکار ہیں۔ OpenPrintCast کو منتظم کے طور پر چلائیں۔",
+  "couldn_t_restore_the_finished_jobs": "مکمل کام بحال نہیں ہو سکے۔"
 }

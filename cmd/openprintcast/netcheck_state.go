@@ -7,17 +7,26 @@ import (
 )
 
 // Timing of the reachability check. The first check follows the server's
-// report of listening (or failing) by netCheckStartDelay, so the network
-// and the firewall have settled; a window shown again after
-// netCheckStaleAfter checks anew; while a problem is on screen the check
-// repeats every netCheckPollEvery, so the banner goes away by itself once
-// the user has fixed it. A check the user asked for stays busy for at
-// least netCheckMinBusy, long enough to be seen.
+// report of listening by netCheckStartDelay, so the network and the
+// firewall have settled. A failed listen gets the longer
+// netCheckFailureGrace instead: during fallback-to-service handover the
+// service's first bind can fail with "port already in use" while the
+// fallback still holds port 631, then its retry (500 ms, doubling to a
+// cap) binds once the poll loop stops the fallback and hands over. The
+// grace covers that retry plus poll detection, and the success report
+// supersedes it with the normal delay, so the transient never flashes a
+// problem banner; a bind failure that persists still surfaces promptly.
+// A window shown again after netCheckStaleAfter checks anew; while a
+// problem is on screen the check repeats every netCheckPollEvery, so
+// the banner goes away by itself once the user has fixed it. A check
+// the user asked for stays busy for at least netCheckMinBusy, long
+// enough to be seen.
 const (
-	netCheckStartDelay = 3 * time.Second
-	netCheckStaleAfter = 5 * time.Minute
-	netCheckPollEvery  = 60 * time.Second
-	netCheckMinBusy    = 700 * time.Millisecond
+	netCheckStartDelay   = 3 * time.Second
+	netCheckFailureGrace = 8 * time.Second
+	netCheckStaleAfter   = 5 * time.Minute
+	netCheckPollEvery    = 60 * time.Second
+	netCheckMinBusy      = 700 * time.Millisecond
 )
 
 // checkPhase is where the check stands: nothing running, running (or its
@@ -47,9 +56,10 @@ type netCheckState struct {
 	phase   checkPhase
 	visible bool
 
-	serverEvent bool
-	shown       bool
-	dueAt       time.Time
+	serverEvent       bool
+	serverEventFailed bool
+	shown             bool
+	dueAt             time.Time
 
 	manual    bool
 	startedAt time.Time
@@ -77,8 +87,20 @@ func (s *netCheckState) Result() reach.Assessment { return s.result }
 // Problem reports whether the latest answer is one the user must act on.
 func (s *netCheckState) Problem() bool { return s.hasResult && s.result.Problem() }
 
-// NoteServerEvent records that the IPP server started or failed to listen.
-func (s *netCheckState) NoteServerEvent() { s.serverEvent = true }
+// NoteServerEvent records that the IPP server started listening (or
+// reported a state that is not a failed listen). The latest report
+// wins: it replaces a pending failure grace with the normal delay.
+func (s *netCheckState) NoteServerEvent() {
+	s.serverEvent, s.serverEventFailed = true, false
+}
+
+// NoteListenFailed records that the IPP server tried to listen and
+// failed. The check waits out netCheckFailureGrace, so a handover
+// transient the server's own retry resolves does not flash a problem
+// banner; a later NoteServerEvent supersedes the grace.
+func (s *netCheckState) NoteListenFailed() {
+	s.serverEvent, s.serverEventFailed = true, true
+}
 
 // SetVisible records whether the window is shown. Showing it again after a
 // long while asks for a fresh check.
@@ -128,8 +150,12 @@ func (s *netCheckState) Tick(now time.Time) tickOutcome {
 // takeEvents turns the flags raised from outside into due times.
 func (s *netCheckState) takeEvents(now time.Time) {
 	if s.serverEvent {
-		s.serverEvent = false
-		s.dueAt = now.Add(netCheckStartDelay)
+		delay := netCheckStartDelay
+		if s.serverEventFailed {
+			delay = netCheckFailureGrace
+		}
+		s.serverEvent, s.serverEventFailed = false, false
+		s.dueAt = now.Add(delay)
 	}
 	if s.shown {
 		s.shown = false

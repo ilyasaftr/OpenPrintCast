@@ -19,6 +19,10 @@ const (
 	checkNowBusyName  = "Checking for updates"
 	checkNowTip       = "Look for a new version now"
 	checkNowWidth     = 136
+	// checkNowLabelWidth is the label's slot inside the button, wide
+	// enough for "Checking…": with the spinner's slot reserved too,
+	// the button's contents keep one geometry idle and busy.
+	checkNowLabelWidth = 80
 
 	downloadLabel = "Download…"
 	downloadTip   = "Open the download page in your browser"
@@ -74,11 +78,22 @@ func (a *bridgeApp) updateTick(c *ui.Context) {
 }
 
 // softwareUpdateRow is the row that says whether an update exists, with the
-// running version beneath and the way to act at the trailing edge.
+// running version beneath and the way to act at the trailing edge. It
+// mirrors settingRowDetails' geometry (same padding, gap and keying) but
+// keeps the title on one line: the controls' width changes with the
+// update state (Check Now, Skip + Download, Download alone), which
+// narrows the text column, and a wrapping title or status sentence grew
+// the row and pushed the switches below it — by 80 px in a narrow
+// window. Fixed lines keep the row one height in every state; the
+// status sentence ellipsizes with its full text as the tooltip.
 func (a *bridgeApp) softwareUpdateRow(c *ui.Context, status updateStatus) {
-	settingRowDetails(c, softwareUpdateTitle,
-		func() { a.updateDetails(c, status) },
-		func() { a.updateControls(c, status) })
+	ui.Row(c.Key(softwareUpdateTitle)).Gap(rowGap).Padding(rowPaddingV, rowPaddingH).MinHeight(settingRowMinHeight).Children(func() {
+		ui.Column(c).Gap(captionTextGap).Grow(1).MinWidth(0).Children(func() {
+			translatedText(c, softwareUpdateTitle).SingleLine()
+			a.updateDetails(c, status)
+		})
+		ui.Row(c).Gap(controlGap).Shrink(0).Children(func() { a.updateControls(c, status) })
+	})
 }
 
 // updateDetails is the two lines under the row title: the status sentence
@@ -95,10 +110,14 @@ func (a *bridgeApp) updateDetails(c *ui.Context, status updateStatus) {
 		text = localize(c.Locale(), "Failed")
 	}
 	ui.Row(c).Gap(statusCellGap).Children(func() {
+		// The alert symbol's slot is reserved in every state, so the
+		// sentence does not slide sideways when a check fails.
 		if status.Phase == updateFailed || a.updateInstallFailed {
 			ui.Icon(c, alertIcon).FontSize(captionFontSize).TextColor(color).Shrink(0)
+		} else {
+			ui.Box(c).Size(captionFontSize, captionFontSize).Shrink(0)
 		}
-		translatedText(c, text).TextColor(color).Shrink(1).MinWidth(0)
+		translatedText(c, text).TextColor(color).Shrink(1).MinWidth(0).SingleLine().Tooltip(text)
 	})
 	captionText(c, localizeFormat(c.Locale(), currentVersionFormat, version), t.TextMuted).SingleLine()
 }
@@ -143,8 +162,13 @@ func (a *bridgeApp) downloadButton(c *ui.Context, status updateStatus) {
 	if a.myGoUpdaterEnabled {
 		button = ui.PrimaryButton(c, "").Busy(a.updateInstallBusy).AccessDisabled(a.updateInstallBusy).Children(func() {
 			ui.Row(c).Gap(statusCellGap).Children(func() {
+				// The spinner's slot is reserved while idle, so the
+				// button keeps one width and its label does not move
+				// when the download starts.
 				if a.updateInstallBusy {
 					ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(localize(c.Locale(), checkNowBusyName))
+				} else {
+					ui.Box(c).Size(scanIconSize, scanIconSize).Shrink(0)
 				}
 				translatedText(c, downloadLabel).SingleLine()
 			})
@@ -190,10 +214,16 @@ func (a *bridgeApp) checkNowButton(c *ui.Context, status updateStatus) {
 	}
 	label, name, tip = localize(c.Locale(), label), localize(c.Locale(), name), localize(c.Locale(), tip)
 	button := ui.Button(c, "").Label(name).Tooltip(tip).Width(checkNowWidth).Busy(busy).AccessDisabled(busy || reason != "").Children(func() {
+		// The spinner's slot is reserved while idle (see
+		// checkNowLabelWidth), so nothing inside the button moves
+		// when a check starts.
 		if busy {
 			ui.Spinner(c).Size(scanIconSize, scanIconSize).Label(name)
+		} else {
+			ui.Box(c).Size(scanIconSize, scanIconSize).Shrink(0)
 		}
-		translatedText(c, label).SingleLine().TextColor(scanLabelColor(c.Theme(), busy || reason != ""))
+		translatedText(c, label).SingleLine().MinWidth(checkNowLabelWidth).TextAlign(ui.Center).
+			TextColor(scanLabelColor(c.Theme(), busy || reason != ""))
 	})
 	if button.Clicked() && status.Checkable() && !a.updateInstallBusy {
 		a.checkUpdatesNow(c.Now())

@@ -143,14 +143,18 @@ func TestScanGoodResultFadesAfterItsTime(t *testing.T) {
 	}
 }
 
-func TestScanFailureStaysUntilTheNextScan(t *testing.T) {
+func TestScanFailureExpiresAndNextScanReplacesIt(t *testing.T) {
 	s := newScanState()
 	s.Begin(scanEpoch)
 	s.Finish(scanOutcome{failed: true})
 	s.Advance(scanEpoch.Add(scanMinBusy))
-	s.Advance(scanEpoch.Add(time.Hour))
+	s.Advance(scanEpoch.Add(scanMinBusy + scanFailureVisible - time.Second))
 	if st := s.Status(); !st.Failed || st.Text != scanFailedText {
-		t.Fatalf("failure faded: %+v", st)
+		t.Fatalf("failure faded early: %+v", st)
+	}
+	s.Advance(scanEpoch.Add(scanMinBusy + scanFailureVisible))
+	if st := s.Status(); st.Failed || st.Text != "" {
+		t.Fatalf("failure never expired: %+v", st)
 	}
 	if !s.Begin(scanEpoch.Add(time.Hour)) || s.Status().Failed {
 		t.Fatal("the next scan did not replace the failure")

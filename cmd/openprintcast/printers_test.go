@@ -251,9 +251,10 @@ func TestOrderPrintersDefaultFirstThenPhysical(t *testing.T) {
 
 func TestVirtualOverrideSurvivesRescan(t *testing.T) {
 	app := newTestApp(t)
-	app.backend = realWorldBackend()
+	fakeEngineOf(app).rescan = seedPrinters(realWorldBackend(), "PC")
 	yes := true
 	app.cfg.Printers = []core.PrinterEntry{{WindowsName: "Brother HL-L2350DW series", Enabled: true, VirtualOverride: &yes}}
+	fakeEngineOf(app).cfg.Printers = app.cfg.Printers
 	app.rescanPrinters()
 	app.rescanPrinters()
 	brother := printerByName(t, app.printers, "Brother HL-L2350DW series")
@@ -277,11 +278,12 @@ func TestVirtualOverrideSurvivesRescan(t *testing.T) {
 func TestVisibilityAndTrayFollowEffectiveVirtual(t *testing.T) {
 	yes, no := true, false
 	app := newTestApp(t)
-	app.backend = realWorldBackend()
+	fakeEngineOf(app).rescan = seedPrinters(realWorldBackend(), "PC")
 	app.cfg.Printers = []core.PrinterEntry{
 		{WindowsName: "Brother HL-L2350DW series", Enabled: false, VirtualOverride: &yes},
 		{WindowsName: "Microsoft Print to PDF", Enabled: false, VirtualOverride: &no},
 	}
+	fakeEngineOf(app).cfg.Printers = app.cfg.Printers
 	app.rescanPrinters()
 	brother := printerByName(t, app.printers, "Brother HL-L2350DW series")
 	pdf := printerByName(t, app.printers, "Microsoft Print to PDF")
@@ -336,7 +338,7 @@ func TestFolderDestinationKeepsItsIdentityFromAnOldConfig(t *testing.T) {
 	got, ok := app.folderPrinter()
 	if !ok || got.ID != "bridge-print-to-folder" || got.AirPrintName != "Print to Folder (PC)" ||
 		got.Location != "" || !got.Enabled || got.FolderPath != folder {
-		t.Fatalf("folder destination after loading an old config: %+v, present=%t", got, ok)
+		t.Fatalf("folder destination after loading an old Config: %+v, present=%t", got, ok)
 	}
 	if want := bridgenet.PrinterUUID("bridge-print-to-folder", "PC"); bridgenet.PrinterUUID(got.ID, "PC") != want {
 		t.Fatal("the destination's UUID changed")
@@ -344,7 +346,7 @@ func TestFolderDestinationKeepsItsIdentityFromAnOldConfig(t *testing.T) {
 	if pdf := printerByName(t, app.printers, "Microsoft Print to PDF"); pdf.Location != "Desk" || !pdf.Enabled {
 		t.Fatalf("the PDF printer's saved entry changed: %+v", pdf)
 	}
-	app.persistPrinters()
+	app.persistPrinter("Microsoft Print to PDF")
 	if saved := app.cfg; !saved.FolderEnabled || saved.FolderPath != folder {
 		t.Fatalf("folder settings lost: %+v", saved)
 	}

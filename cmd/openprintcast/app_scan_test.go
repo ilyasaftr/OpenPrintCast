@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,21 +105,38 @@ func TestApplyScanCountsOnlyPrintersThePageLists(t *testing.T) {
 	}
 }
 
-func TestApplyScanKeepsSavedChoices(t *testing.T) {
+// The engine's rescan result already carries the saved choices; the
+// tray must not replay its cached entries back through printers.set,
+// where a stale cache would overwrite another client's newer choice.
+func TestApplyScanTrustsTheEngineResultWithoutWriteback(t *testing.T) {
 	app := newTestApp(t)
+	// This tray's cache says the EPSON is unshared at the Front Desk;
+	// the engine's result (another client changed it) wins.
 	app.cfg.Printers = []core.PrinterEntry{{WindowsName: epson, AirPrintName: "Front Desk", Location: "Lobby", Enabled: false}}
-	app.applyScan(listed(epson, pdf), nil)
+	scanned := listed(epson, pdf)
+	scanned[0].AirPrintName, scanned[0].Location, scanned[0].Enabled = "Office Printer", "Office", true
+	app.applyScan(scanned, nil)
 	p := printerByName(t, app.printers, epson)
-	if p.AirPrintName != "Front Desk" || p.Location != "Lobby" || p.Enabled {
-		t.Fatalf("saved choices lost by the scan: %+v", p)
+	if p.AirPrintName != "Office Printer" || p.Location != "Office" || !p.Enabled {
+		t.Fatalf("scan result was overwritten by the cache: %+v", p)
+	}
+	if sets := fakeEngineOf(app).printerSets; len(sets) != 0 {
+		t.Fatalf("scan wrote cached printers back: %v", sets)
 	}
 }
 
 func TestApplyScanFailureKeepsTheListAndTheSavedConfig(t *testing.T) {
 	app := newTestApp(t)
-	app.persistPrinters()
+	app.persistPrinter(epson)
 	before := append([]core.PrinterEntry(nil), app.cfg.Printers...)
+	logged := captureLogs(t)
 	got := app.applyScan(nil, errors.New("spooler stopped"))
+	// The exact error is logged, so a scan failure beside a rendered
+	// list can be diagnosed from the tray log.
+	if want := `msg="printer scan failed"`; !strings.Contains(logged.String(), want) ||
+		!strings.Contains(logged.String(), "spooler stopped") {
+		t.Fatalf("scan failure not logged with its error: %q", logged.String())
+	}
 	if !got.failed || got.total != 2 || got.message() != scanFailedText {
 		t.Fatalf("outcome = %+v", got)
 	}
@@ -205,7 +223,7 @@ func TestScanPicksUpChoicesMadeWhileItRan(t *testing.T) {
 	app, _, held := scanTestApp(t, listed(epson, pdf)...)
 	app.startScan(scanEpoch)
 	app.printers[0].Enabled = false // the user flips the switch mid-scan
-	app.printersChanged()
+	app.printersChanged(epson)
 	held.finish()
 	if printerByName(t, app.printers, epson).Enabled {
 		t.Fatal("the scan put back a sharing choice the user had just changed")
@@ -229,37 +247,18 @@ func TestFinishedScanNudgesTheStatusMonitor(t *testing.T) {
 	}
 }
 
-func TestSpoolerScannerNeedsABackend(t *testing.T) {
-	if _, err := (spoolerScanner{}).Scan(); !errors.Is(err, errNoSpooler) {
-		t.Fatalf("err = %v, want errNoSpooler", err)
-	}
-	printers, err := (spoolerScanner{backend: realWorldBackend(), host: "PC"}).Scan()
-	if err != nil || len(printers) == 0 {
-		t.Fatalf("scan = %d printers, %v", len(printers), err)
-	}
-}
-
-func TestSpoolerScannerDeduplicatesUsingSavedQueueSelection(t *testing.T) {
+func TestSeedPrintersWithSavedDeduplicatesUsingSavedQueueSelection(t *testing.T) {
 	const base, copyName = "EPSON L3210 Series", "EPSON L3210 Series (Copy 1)"
 	backend := evidenceBackend{evidence: []winspool.PrinterEvidence{
 		{Name: base, DriverName: "EPSON L3210 Series", PortName: "USB005"},
 		{Name: copyName, DriverName: "EPSON L3210 Series", PortName: "USB005"},
 	}}
-	scanner := spoolerScanner{
-		backend: backend,
-		host:    "PC",
-		saved: []core.PrinterEntry{
-			{WindowsName: base, AirPrintName: base + " (PC)", Enabled: false},
-			{WindowsName: copyName, AirPrintName: "Front Desk", Enabled: true},
-		},
-	}
-
-	printers, err := scanner.Scan()
-	if err != nil {
-		t.Fatal(err)
-	}
+	printers := seedPrintersWithSaved(backend, "PC", []core.PrinterEntry{
+		{WindowsName: base, AirPrintName: base + " (PC)", Enabled: false},
+		{WindowsName: copyName, AirPrintName: "Front Desk", Enabled: true},
+	})
 	if len(printers) != 1 || printers[0].WindowsName != copyName {
-		t.Fatalf("scan did not keep the selected queue: %+v", printers)
+		t.Fatalf("discovery did not keep the selected queue: %+v", printers)
 	}
 }
 

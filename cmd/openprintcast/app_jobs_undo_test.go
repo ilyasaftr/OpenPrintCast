@@ -32,7 +32,8 @@ func appWithRealHistory(t *testing.T) (*bridgeApp, string) {
 	jobs := &core.JobLog{}
 	app := newTestApp(t)
 	app.shared = bridgenet.NewSharedState(app.printers, jobs)
-	app.jobHistory = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).history = attachJobHistory(jobs, path, true)
+	fakeEngineOf(app).jobs = jobs
 	app.tab = tabJobs
 	jobs.Push(storedJob("f1", "one.pdf", core.JobCompleted))
 	jobs.Push(core.JobEntry{ID: "p1", PrinterID: "printer-epson", Filename: "live.pdf", Status: core.JobPrinting})
@@ -175,5 +176,84 @@ func TestRestoredMessage(t *testing.T) {
 	}
 	if got := restoredMessage(1, errors.New("x")); got != "Restored 1 finished job, but couldn't save them to the history file" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// An unauthorized Clear Finished must not claim success or drop rows:
+// the rejection is reported as what it is and the list stays.
+func TestClearFinishedUnauthorizedKeepsRowsAndSaysSo(t *testing.T) {
+	app := newTestApp(t)
+	app.tab = tabJobs
+	fakeEngineOf(app).err = &ipcError{Code: "unauthorized", Message: "needs admin"}
+	tt := ui.NewTester(app.view, 860, 620)
+	if err := tt.Click("Clear Finished"); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.shared.Jobs.List()) != 2 {
+		t.Fatalf("rows dropped on a rejected clear: %v", jobIDs(app.shared.Jobs.List()))
+	}
+	if !tt.HasText("Clearing finished jobs needs administrator rights. Run OpenPrintCast as administrator.") {
+		t.Fatalf("rejection not reported honestly; texts: %q", tt.Texts())
+	}
+	if tt.HasText("Cleared 2 finished jobs") || tt.HasText(clearUndoLabel) {
+		t.Fatalf("rejected clear claimed success; texts: %q", tt.Texts())
+	}
+}
+
+// The Undo receipt comes from the engine, including a job that
+// finished after the tray's last snapshot: the count and the restored
+// set are the engine's, not the stale mirror's.
+func TestClearReceiptIncludesJobsFinishedSinceSnapshot(t *testing.T) {
+	app := newTestApp(t)
+	// The engine's log has a third finished job the mirror never saw.
+	engineJobs := &core.JobLog{}
+	for _, e := range app.shared.Jobs.List() {
+		engineJobs.Push(e)
+	}
+	engineJobs.Push(storedJob("late", "late.pdf", core.JobCompleted))
+	fakeEngineOf(app).jobs = engineJobs
+
+	cleared, err := app.clearFinishedJobs()
+	if err != nil || cleared.Len() != 3 {
+		t.Fatalf("cleared %d, err %v; want the engine's 3", cleared.Len(), err)
+	}
+	if len(app.shared.Jobs.List()) != 0 {
+		t.Fatalf("mirror kept cleared rows: %v", jobIDs(app.shared.Jobs.List()))
+	}
+	(&clearUndo{app: app, cleared: cleared}).Undo()
+	if got := jobIDs(app.shared.Jobs.List()); len(got) != 3 {
+		t.Fatalf("restored mirror = %v, want all 3 back", got)
+	}
+}
+
+// A rejected Undo keeps the mirror as the engine has it and offers
+// the Undo again, so it can be retried once the cause is fixed.
+func TestUndoRejectionOffersRetry(t *testing.T) {
+	app, _ := appWithRealHistory(t)
+	cleared, err := app.clearFinishedJobs()
+	if err != nil || cleared.Len() != 2 {
+		t.Fatalf("cleared %d, err %v", cleared.Len(), err)
+	}
+	undo := &clearUndo{app: app, cleared: cleared}
+	fakeEngineOf(app).err = &ipcError{Code: "unauthorized", Message: "needs admin"}
+	undo.Undo()
+	if got := jobIDs(app.shared.Jobs.List()); len(got) != 1 || got[0] != "p1" {
+		t.Fatalf("mirror changed on a rejected Undo: %v", got)
+	}
+	notices := app.notices.Drain()
+	if len(notices) != 1 || notices[0].Action != clearUndoLabel || notices[0].OnAction == nil {
+		t.Fatalf("notices = %+v, want one retryable Undo offer", notices)
+	}
+	if !strings.Contains(notices[0].Title, "administrator rights") {
+		t.Fatalf("notice = %q, want the authorization reason", notices[0].Title)
+	}
+	// The original toast's OnClose fires after its action; it must
+	// not disarm the retry.
+	undo.Expire()
+	// Retry once the cause is fixed: positions are the original ones.
+	fakeEngineOf(app).err = nil
+	notices[0].OnAction()
+	if got := jobIDs(app.shared.Jobs.List()); !reflect.DeepEqual(got, []string{"f1", "p1", "f2"}) {
+		t.Fatalf("restored list = %v, want f1 p1 f2", got)
 	}
 }
