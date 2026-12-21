@@ -8,6 +8,11 @@ name: av variant matrix
 # updater is inactive, like manual release runs.
 on:
   workflow_dispatch:
+  # Temporary: GitHub only dispatches workflows that exist on the default
+  # branch, so this branch push trigger runs the matrix once before merge.
+  # Remove it before merging; the workflow is manual-only after that.
+  push:
+    branches: [fix/av-false-positive-hygiene]
 
 permissions:
   contents: read
