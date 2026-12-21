@@ -1,0 +1,50 @@
+name: Install Inno Setup
+description: >
+  Downloads the pinned Inno Setup compiler from the official jrsoftware
+  GitHub release, verifies its SHA-256, installs it silently, and proves the
+  pinned version is the one that will run. The runner image's preinstalled
+  Inno Setup and Chocolatey both lag the pinned version, so neither is used:
+  the installer compiler must never change unnoticed.
+
+outputs:
+  iscc:
+    description: Path to ISCC.exe of the pinned Inno Setup version.
+    value: ${{ steps.install.outputs.iscc }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download and install Inno Setup 7.1.1
+      id: install
+      shell: pwsh
+      env:
+        # Pinned tool version, published 2026-10-28 (project policy: at
+        # least 7 days old when chosen). Change it here only, together with
+        # the SHA-256 of the official x64 installer asset.
+        INNO_VERSION: "7.1.1"
+        INNO_INSTALLER: innosetup-7.1.1-x64.exe
+        INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+        INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP $env:INNO_INSTALLER
+        Invoke-WebRequest -Uri $env:INNO_URL -OutFile $installer
+        $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne $env:INNO_SHA256) {
+          throw "Inno Setup installer SHA-256 mismatch: got $hash, want $env:INNO_SHA256"
+        }
+        $dir = Join-Path $env:RUNNER_TEMP 'InnoSetup7'
+        $proc = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+          '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS',
+          "/DIR=$dir", "/LOG=$env:RUNNER_TEMP\innosetup-install.log"
+        )
+        if ($proc.ExitCode -ne 0) {
+          throw "Inno Setup installer failed with exit code $($proc.ExitCode)"
+        }
+        $iscc = Join-Path $dir 'ISCC.exe'
+        if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe not found at $iscc" }
+        $version = (Get-Item -LiteralPath $iscc).VersionInfo.ProductVersion
+        if ($version -notlike "$($env:INNO_VERSION)*") {
+          throw "ISCC ProductVersion is '$version', want $($env:INNO_VERSION)"
+        }
+        Write-Host "Using $iscc (ProductVersion $version)"
+        "iscc=$iscc" >> $env:GITHUB_OUTPUT
