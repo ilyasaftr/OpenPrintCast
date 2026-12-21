@@ -42,9 +42,16 @@ runs:
         }
         $iscc = Join-Path $dir 'ISCC.exe'
         if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe not found at $iscc" }
-        $version = (Get-Item -LiteralPath $iscc).VersionInfo.ProductVersion
-        if ($version -notlike "$($env:INNO_VERSION)*") {
-          throw "ISCC ProductVersion is '$version', want $($env:INNO_VERSION)"
+        # ISCC.exe carries no version resource (ProductVersion is 0.0.0.0),
+        # so the exact version is proven by the pinned installer hash above
+        # plus installing into a fresh directory. The banner check proves the
+        # compiler that will run is Inno Setup 7, not a stray older install.
+        $bannerFile = Join-Path $env:RUNNER_TEMP 'iscc-banner.txt'
+        Start-Process -FilePath $iscc -Wait -NoNewWindow -ArgumentList '--help' `
+          -RedirectStandardOutput $bannerFile -RedirectStandardError "$bannerFile.err"
+        $banner = (Get-Content -LiteralPath $bannerFile -Raw) + (Get-Content -LiteralPath "$bannerFile.err" -Raw)
+        if ($banner -notmatch 'Inno Setup 7') {
+          throw "ISCC banner does not identify Inno Setup 7: $banner"
         }
-        Write-Host "Using $iscc (ProductVersion $version)"
+        Write-Host "Using $iscc (Inno Setup $($env:INNO_VERSION), installer SHA-256 verified)"
         "iscc=$iscc" >> $env:GITHUB_OUTPUT
