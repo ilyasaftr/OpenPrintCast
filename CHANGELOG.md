@@ -12,6 +12,13 @@ ships without notes.
 
 ## [Unreleased]
 
+### Changed
+
+- The Windows program and installer now carry complete file properties
+  (publisher, version, and copyright), and the installer is packaged so
+  antivirus engines can inspect its contents. This reduces false-positive
+  antivirus warnings on the downloads.
+
 ### Fixed
 
 - The installer now adds a Start Menu shortcut, so OpenPrintCast appears in
