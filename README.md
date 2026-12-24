@@ -16,8 +16,8 @@
 </p>
 
 OpenPrintCast is a small tray app that shares the printers on a Windows PC as
-AirPrint and IPP Everywhere printers. iPhone, iPad, Mac and Android find them automatically;
-there is nothing to install on the device.
+AirPrint and IPP Everywhere printers. iPhone, iPad, Mac and Android find them automatically.
+There is nothing to install on the device.
 
 ## ✨ Features
 
@@ -30,8 +30,8 @@ there is nothing to install on the device.
 - **Multilingual support (20 locales).** English, Simplified Chinese, Hindi,
   Spanish, Arabic, French, Bengali, Portuguese, Russian, Indonesian, Urdu,
   German, Japanese, Nigerian Pidgin, Egyptian Arabic, Marathi, Vietnamese,
-  Telugu, Hausa and Turkish. By default, the app follows your system language;
-  change it in **Settings > General**.
+  Telugu, Hausa and Turkish. By default, the app follows your system language.
+  Change it in **Settings > General**.
 - **Reachability check.** Spots a blocked port or a Public network and fixes the
   firewall in one click.
 - **Native and lightweight.** A single Windows executable written in Go, with a
@@ -41,10 +41,10 @@ there is nothing to install on the device.
 
 Download the latest [release](../../releases): `amd64` for Intel and AMD PCs,
 or `arm64` for ARM PCs such as Snapdragon. The **Setup** installer is
-recommended; the standalone `.exe` runs from any folder. Changes in each
+recommended. The standalone `.exe` runs from any folder. Changes in each
 version are listed in [CHANGELOG.md](CHANGELOG.md).
 
-1. Start OpenPrintCast. It runs in the tray; closing the window hides it.
+1. Start OpenPrintCast. It runs in the tray. Closing the window hides it.
 2. On the **Printers** tab, switch on the printers to share.
 3. On your device, pick the printer in the print dialog. On a Mac, add it
    first in **Printers & Scanners**.
@@ -79,11 +79,11 @@ Jobs are accepted over unencrypted IPP without authentication, so use a trusted
 network. Supply levels are read from the printer's own address over read-only
 SNMP. Update checks and signed update downloads use HTTPS with this
 repository's GitHub Releases. When you choose **Download**, MyGo verifies the
-update signature before installing and restarting the app; an installation in
+update signature before installing and restarting the app. An installation in
 Program Files asks Windows for administrator approval. Updates are never
 installed without that user action. SNMP and automatic update checks can both
 be turned off in Settings. Builds predating the MyGo updater need one manual
-update to an updater-enabled installer; subsequent installer updates can be
+update to an updater-enabled installer. Subsequent installer updates can be
 installed from the app. Standalone executables continue to use the
 release-page download flow.
 
