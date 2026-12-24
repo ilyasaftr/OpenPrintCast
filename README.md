@@ -49,7 +49,7 @@ version are listed in [CHANGELOG.md](CHANGELOG.md).
 3. On your device, pick the printer in the print dialog. On a Mac, add it
    first in **Printers & Scanners**.
 
-📁 **Print to Folder** works the same way: choose a folder and switch it on.
+**Print to Folder** works the same way: choose a folder and switch it on.
 It appears on devices as `Print to Folder (<computer name>)`, and each job is
 saved there as a PDF named after the job. Only page ranges apply.
 
@@ -62,15 +62,15 @@ suites in CI (not PWG-certified).
 
 ## 🛠️ Troubleshooting
 
-- ⚠️ **A device sees the printer but can't print.** Windows treats the network as
+- **A device sees the printer but can't print.** Windows treats the network as
   Public, or the firewall blocks TCP 631. Use the banner on the Printers tab:
   **Open Network Settings** to switch to Private, or **Allow in Windows
   Firewall** (one UAC prompt, local subnet only). **Copy Diagnostics** gives you
   text to share when reporting a problem.
-- 🍎 **"iPhone, iPad and Mac can't print here"** appears when the driver does not
+- **"iPhone, iPad and Mac can't print here"** appears when the driver does not
   report paper sizes, orientation, or resolution. Update or reinstall the
   driver, then choose **Scan Again**.
-- 📁 **Files.** Settings: `%APPDATA%\OpenPrintCast\config.json`. Logs and job
+- **Files.** Settings: `%APPDATA%\OpenPrintCast\config.json`. Logs and job
   history: `%LOCALAPPDATA%\OpenPrintCast` (tray menu > **Open Log File**).
 
 ## 🔒 Privacy and security
