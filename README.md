@@ -21,20 +21,20 @@ there is nothing to install on the device.
 
 ## ✨ Features
 
-- 🖨️ **Your existing printers.** Paper size, color, duplex, page ranges and copies,
+- **Your existing printers.** Paper size, color, duplex, page ranges and copies,
   when the driver supports them.
-- 📡 **Automatic discovery** over Bonjour on iOS, iPadOS, macOS and Android.
-- 📁 **Print to Folder.** Save what you print as a PDF in a folder you choose.
-- 📊 **Clear status.** Printer status, ink and toner levels, job history, cancel
+- **Automatic discovery** over Bonjour on iOS, iPadOS, macOS and Android.
+- **Print to Folder.** Save what you print as a PDF in a folder you choose.
+- **Clear status.** Printer status, ink and toner levels, job history, cancel
   and failure details.
-- 🌍 **Multilingual support (20 locales).** English, Simplified Chinese, Hindi,
+- **Multilingual support (20 locales).** English, Simplified Chinese, Hindi,
   Spanish, Arabic, French, Bengali, Portuguese, Russian, Indonesian, Urdu,
   German, Japanese, Nigerian Pidgin, Egyptian Arabic, Marathi, Vietnamese,
   Telugu, Hausa and Turkish. By default, the app follows your system language;
   change it in **Settings > General**.
-- ✅ **Reachability check.** Spots a blocked port or a Public network and fixes the
+- **Reachability check.** Spots a blocked port or a Public network and fixes the
   firewall in one click.
-- 🪶 **Native and lightweight.** A single Windows executable written in Go, with a
+- **Native and lightweight.** A single Windows executable written in Go, with a
   small memory footprint.
 
 ## 📥 Install and use
