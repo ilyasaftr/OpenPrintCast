@@ -1,0 +1,153 @@
+name: av variant matrix
+
+# Manual only. Builds the amd64 program once, then compiles five installer
+# variants from the same payload so antivirus false-positive testing can
+# compare installer shapes (compression, solid compression, setup loader
+# architecture) with everything else held constant. The artifact is for
+# scanning, not for users: the version is a dev version and the in-app
+# updater is inactive, like manual release runs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  matrix:
+    name: build installer variants (windows/amd64)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      ARCH: amd64
+      OPENPRINTCAST_TEST_PDF_PRINTER: "Microsoft Print to PDF"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Derive the dev version
+        id: version
+        shell: pwsh
+        run: |
+          $version = "0.0.0-dev-$($env:GITHUB_SHA.Substring(0, 7))"
+          Write-Host "Version: $version (numeric 0.0.0.0)"
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Set the MyGo release version
+        shell: pwsh
+        working-directory: cmd/openprintcast
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $path = Join-Path $env:GITHUB_WORKSPACE 'cmd/openprintcast/mygo.json'
+          $config = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+          $config.version = $env:APP_VERSION
+          $json = $config | ConvertTo-Json -Depth 100
+          [System.IO.File]::WriteAllText($path, $json, [System.Text.UTF8Encoding]::new($false))
+
+      # Same resource stamping as release.yml, with the dev numeric version.
+      - name: Stamp the program version into the Windows resources
+        shell: pwsh
+        working-directory: cmd/openprintcast
+        run: |
+          go run github.com/tc-hib/go-winres@v0.3.3 make --arch $env:ARCH --file-version 0.0.0.0 --product-version 0.0.0.0
+          if ($LASTEXITCODE -ne 0) { throw "go-winres failed ($LASTEXITCODE)" }
+
+      # Same MyGo build and staging as release.yml, without the production
+      # updater signing key, so the payload matches a manual release run.
+      - name: Build the program
+        shell: pwsh
+        working-directory: cmd/openprintcast
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          CGO_ENABLED: "0"
+          MYGO_LDFLAGS: -X main.version=v${{ steps.version.outputs.version }} -X main.updateFeedURL=https://api.github.com/repos/${{ github.repository }}/releases -X main.mygoUpdaterBuild=false
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE 'dist/mygo'
+          go tool mygo build -platform "windows/$env:ARCH" -o $out -skip-installer
+          if ($LASTEXITCODE -ne 0) { throw "MyGo build failed ($LASTEXITCODE)" }
+
+          $mygoDir = Join-Path $out "windows-$env:ARCH"
+          $exe = Join-Path $mygoDir 'OpenPrintCast.exe'
+          $fileList = Join-Path $mygoDir '.mygo-files'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "MyGo executable not found: $exe" }
+          if (-not (Test-Path -LiteralPath $fileList)) { throw "MyGo install file list not found: $fileList" }
+
+          $dist = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          $appDir = Join-Path $dist "app-$env:ARCH"
+          New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+          foreach ($name in Get-Content -LiteralPath $fileList -Encoding utf8) {
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            if ($name -in @('.', '..', '.mygo-files') -or $name.Contains('/') -or $name.Contains('\')) {
+              throw "Invalid MyGo install entry: $name"
+            }
+            $source = Join-Path $mygoDir $name
+            if (-not (Test-Path -LiteralPath $source)) { throw "MyGo install entry is missing: $name" }
+            Copy-Item -LiteralPath $source -Destination $appDir -Recurse -Force
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $appDir 'OpenPrintCast.exe'))) {
+            throw 'The staged MyGo application does not contain OpenPrintCast.exe.'
+          }
+          Copy-Item -LiteralPath $exe -Destination (Join-Path $dist "OpenPrintCast-$env:ARCH.exe")
+          Copy-Item -LiteralPath $fileList -Destination (Join-Path $dist ".mygo-files-$env:ARCH")
+          if ((Get-Item -LiteralPath $exe).Length -le 1MB) { throw 'The MyGo executable is suspiciously small.' }
+
+      - name: Install Inno Setup
+        id: inno
+        uses: ./.github/actions/install-inno
+
+      - name: Build the installer variants
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          ISCC: ${{ steps.inno.outputs.iscc }}
+        run: |
+          # A is the pre-hygiene shape (solid LZMA, x86 loader). B is the new
+          # default. C, D and E isolate compression and loader architecture.
+          $variants = @(
+            @{ Name = 'A-lzma-solid-x86';   Compression = 'lzma'; Solid = 'yes'; SetupArch = 'x86' },
+            @{ Name = 'B-zip-nonsolid-x64'; Compression = 'zip';  Solid = 'no';  SetupArch = 'x64' },
+            @{ Name = 'C-lzma-nonsolid-x64'; Compression = 'lzma'; Solid = 'no'; SetupArch = 'x64' },
+            @{ Name = 'D-none-x64';         Compression = 'none'; Solid = 'no';  SetupArch = 'x64' },
+            @{ Name = 'E-zip-nonsolid-x86'; Compression = 'zip';  Solid = 'no';  SetupArch = 'x86' }
+          )
+          $outDir = Join-Path $env:GITHUB_WORKSPACE 'av-variants'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Copy-Item -LiteralPath "dist/OpenPrintCast-$env:ARCH.exe" -Destination $outDir
+          foreach ($v in $variants) {
+            & $env:ISCC /Q "/DMyAppVersion=$($env:APP_VERSION)" "/DMyAppNumericVersion=0.0.0.0" "/DMyArch=$env:ARCH" "/DMyCompression=$($v.Compression)" "/DMySolidCompression=$($v.Solid)" "/DMySetupArchitecture=$($v.SetupArch)" installer.iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC failed for variant $($v.Name) ($LASTEXITCODE)" }
+            $setup = Join-Path 'dist' "OpenPrintCast-Setup-$($env:APP_VERSION)-$env:ARCH.exe"
+            if (-not (Test-Path -LiteralPath $setup)) { throw "Installer not found for variant $($v.Name): $setup" }
+            Move-Item -LiteralPath $setup -Destination (Join-Path $outDir "OpenPrintCast-Setup-$($env:APP_VERSION)-$env:ARCH-$($v.Name).exe")
+          }
+
+          $files = Get-ChildItem -LiteralPath $outDir -File -Filter '*.exe' | Sort-Object Name
+          if ($files.Count -ne 6) { throw "Expected 6 executables, found $($files.Count)" }
+          $lines = @()
+          $rows = @()
+          foreach ($f in $files) {
+            $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $($f.Name)"
+            $rows += "| ``$($f.Name)`` | $($f.Length) | ``$hash`` |"
+          }
+          $lines += ''
+          $lines += '# Sizes in bytes:'
+          foreach ($f in $files) { $lines += "# $($f.Name) $($f.Length)" }
+          [System.IO.File]::WriteAllText((Join-Path $outDir 'SHA256SUMS.txt'), ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          @('### AV variant matrix', '', '| File | Bytes | SHA-256 |', '| --- | ---: | --- |') + $rows |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload the variant matrix
+        uses: actions/upload-artifact@v7
+        with:
+          name: av-variant-matrix-${{ github.sha }}
+          path: av-variants/
+          retention-days: 7
+          if-no-files-found: error

@@ -19,7 +19,28 @@
 #else
   #define MyArchAllowed "x64compatible"
 #endif
+; Installer shape. The defaults keep the payload in per-file zip streams
+; instead of one solid LZMA blob, so antivirus engines can unpack and inspect
+; the program inside instead of scoring an opaque overlay. The amd64 setup
+; loader is native x64; the arm64 installer keeps the x86 loader so it still
+; runs on Windows 10 ARM, where x64 emulation does not exist. CI passes
+; /DMyCompression=... /DMySolidCompression=... /DMySetupArchitecture=... to
+; build A/B variants for antivirus false-positive testing.
+#ifndef MyCompression
+  #define MyCompression "zip"
+#endif
+#ifndef MySolidCompression
+  #define MySolidCompression "no"
+#endif
+#ifndef MySetupArchitecture
+  #if MyArch == "arm64"
+    #define MySetupArchitecture "x86"
+  #else
+    #define MySetupArchitecture "x64"
+  #endif
+#endif
 #define MyAppPublisher "ilyasaftr"
+#define MyAppCopyright "Copyright (c) Ilyasa Fathur Rahman"
 #define MyAppExeName "OpenPrintCast.exe"
 
 [Setup]
@@ -27,6 +48,7 @@ AppId={{B6701802-1912-48E8-89AB-66A6242ACC1B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppCopyright={#MyAppCopyright}
 AppPublisherURL=https://github.com/ilyasaftr/OpenPrintCast
 AppSupportURL=https://github.com/ilyasaftr/OpenPrintCast/issues
 AppUpdatesURL=https://github.com/ilyasaftr/OpenPrintCast/releases
@@ -39,13 +61,19 @@ WizardStyle=modern
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppNumericVersion}
+VersionInfoTextVersion={#MyAppVersion}
 VersionInfoProductVersion={#MyAppNumericVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoProductName={#MyAppName}
+VersionInfoDescription={#MyAppName} Setup
 VersionInfoCompany={#MyAppPublisher}
+VersionInfoCopyright={#MyAppCopyright}
+VersionInfoOriginalFileName=OpenPrintCast-Setup-{#MyAppVersion}-{#MyArch}.exe
 OutputDir=dist
 OutputBaseFilename=OpenPrintCast-Setup-{#MyAppVersion}-{#MyArch}
-Compression=lzma
-SolidCompression=yes
+Compression={#MyCompression}
+SolidCompression={#MySolidCompression}
+SetupArchitecture={#MySetupArchitecture}
 ArchitecturesAllowed={#MyArchAllowed}
 ArchitecturesInstallIn64BitMode={#MyArchAllowed}
 PrivilegesRequired=admin

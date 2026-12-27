@@ -179,6 +179,16 @@ jobs:
           $json = $config | ConvertTo-Json -Depth 100
           [System.IO.File]::WriteAllText($path, $json, [System.Text.UTF8Encoding]::new($false))
 
+      # The committed .syso files carry version 0.0.0.0. Regenerate them with
+      # the release's numeric version so the program's file properties match
+      # the tag. go-winres is pinned and is not a module dependency.
+      - name: Stamp the program version into the Windows resources
+        shell: pwsh
+        working-directory: cmd/openprintcast
+        run: |
+          go run github.com/tc-hib/go-winres@v0.3.3 make --arch $env:ARCH --file-version $env:APP_NUMERIC_VERSION --product-version $env:APP_NUMERIC_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "go-winres failed ($LASTEXITCODE)" }
+
       - name: Build the program and release updater artifacts
         shell: pwsh
         working-directory: cmd/openprintcast
@@ -242,42 +252,16 @@ jobs:
           }
           if ((Get-Item -LiteralPath $exe).Length -le 1MB) { throw 'The MyGo executable is suspiciously small.' }
 
-      # The windows image ships Inno Setup (6.7.1 in image 20261116.370.1), but
-      # the version changes with image updates. Use it only if it is exactly the
-      # pin below and otherwise install the pin from Chocolatey, so the installer
-      # compiler never changes unnoticed.
+      - name: Install Inno Setup
+        id: inno
+        uses: ./.github/actions/install-inno
+
       - name: Build the installer (Inno Setup)
         shell: pwsh
         env:
-          INNO_VERSION: "6.7.1"
+          ISCC: ${{ steps.inno.outputs.iscc }}
         run: |
-          function Find-Iscc {
-            $candidates = @(
-              (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
-              (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
-            )
-            foreach ($c in $candidates) { if (Test-Path -LiteralPath $c) { return $c } }
-            $found = Get-ChildItem -Path ${env:ProgramFiles(x86)}, $env:ProgramFiles, 'C:\ProgramData\chocolatey\lib' -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -First 1
-            if ($found) { return $found.FullName }
-            return $null
-          }
-          function Test-Pinned($path) {
-            if (-not $path) { return $false }
-            return ((Get-Item -LiteralPath $path).VersionInfo.ProductVersion -like "$($env:INNO_VERSION)*")
-          }
-
-          $iscc = Find-Iscc
-          if (-not (Test-Pinned $iscc)) {
-            Write-Host "Inno Setup $($env:INNO_VERSION) not found (found: $iscc); installing from Chocolatey"
-            choco install innosetup --version=$env:INNO_VERSION --no-progress -y
-            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed ($LASTEXITCODE)" }
-            $iscc = Find-Iscc
-          }
-          if (-not $iscc) { throw 'ISCC.exe not found' }
-          Write-Host "Using $iscc (ProductVersion $((Get-Item -LiteralPath $iscc).VersionInfo.ProductVersion))"
-
-          & $iscc /Q "/DMyAppVersion=$($env:APP_VERSION)" "/DMyAppNumericVersion=$($env:APP_NUMERIC_VERSION)" "/DMyArch=$($env:ARCH)" installer.iss
+          & $env:ISCC /Q "/DMyAppVersion=$($env:APP_VERSION)" "/DMyAppNumericVersion=$($env:APP_NUMERIC_VERSION)" "/DMyArch=$($env:ARCH)" installer.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
           $setup = Join-Path 'dist' $env:INSTALLER_NAME
